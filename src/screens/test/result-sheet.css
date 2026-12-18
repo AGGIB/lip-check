@@ -1,0 +1,158 @@
+/* The verdict slides up over the camera on paper, like a marked-up exercise handed back. */
+.sheet {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 4;
+  max-height: 84%;
+  overflow-y: auto;
+  padding: var(--space-3) var(--space-5) 0;
+  color: var(--ink);
+  background: var(--paper);
+  border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+  box-shadow: 0 -24px 60px -24px rgba(0, 0, 0, 0.6);
+  animation: sheet-up var(--dur-slow) var(--ease-out);
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+.sheet__grip {
+  width: 40px;
+  height: 4px;
+  margin: 0 auto var(--space-3);
+  border-radius: 2px;
+  background: var(--hairline);
+}
+
+.sheet__head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 44px;
+}
+
+.sheet__badge {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  color: #fff;
+  background: var(--good);
+  animation: badge-pop var(--dur-slow) var(--ease-back) 120ms both;
+}
+
+@keyframes badge-pop {
+  from {
+    transform: scale(0.4);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+.sheet__score {
+  flex: none;
+  margin-left: auto;
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-small);
+  font-weight: 700;
+  color: var(--ink-2);
+  background: var(--paper-2);
+}
+
+.sheet--good .sheet__score {
+  color: var(--good-ink);
+  background: var(--good-tint);
+}
+
+.sheet--bad .sheet__score {
+  color: var(--bad-ink);
+  background: var(--bad-tint);
+}
+
+.sheet__title {
+  margin: var(--space-3) 0 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.5rem;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+}
+
+.sheet__title:focus {
+  outline: none;
+}
+
+.evidence {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+  margin: var(--space-4) 0;
+}
+
+.evidence figure {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+
+.evidence figcaption {
+  font-size: var(--text-small);
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.still,
+.diagram {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 2;
+  border-radius: var(--radius-still);
+}
+
+.still {
+  background: var(--night-2);
+}
+
+.diagram {
+  background: var(--paper-2);
+}
+
+.sheet__body {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-lead);
+  line-height: 1.45;
+}
+
+.sheet__tip {
+  margin: 0 0 var(--space-5);
+  padding: var(--space-3) var(--space-4);
+  border-radius: 16px;
+  line-height: 1.45;
+  background: var(--orange-tint);
+}
+
+/* Actions stay in reach even when the explanation scrolls. */
+.sheet__actions {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-3);
+  padding: var(--space-4) 0 max(env(safe-area-inset-bottom), var(--space-5));
+  background: linear-gradient(to bottom, rgba(255, 250, 244, 0), var(--paper) 28%);
+}
+
+.sheet__actions .btn--primary {
+  width: 100%;
+}

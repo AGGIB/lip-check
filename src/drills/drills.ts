@@ -5,6 +5,12 @@ export type Sound = 'W' | 'V' | 'TH';
 
 export type ErrorKind = 'wAsV' | 'vAsW' | 'thAsS' | 'thAsF' | 'notEnough';
 
+/** A real substitution (the learner made a different sound), as opposed to lips that barely moved. */
+export type MistakeKind = Exclude<ErrorKind, 'notEnough'>;
+
+/** What each substitution sounds like. */
+export const SUBSTITUTE: Readonly<Record<MistakeKind, string>> = { wAsV: 'v', vAsW: 'w', thAsS: 's', thAsF: 'f' };
+
 export interface Drill {
   readonly id: string;
   /** Lower-case word the learner says. */
@@ -44,4 +50,10 @@ const ALL: readonly Drill[] = [...TEST_DRILLS, ...PRACTICE.W, ...PRACTICE.V, ...
 
 export function drillById(id: string): Drill | undefined {
   return ALL.find((d) => d.id === id);
+}
+
+/** The word as a native speaker would hear it: "well" said with a V is "vell". */
+export function misheard(drill: Drill, kind: ErrorKind): string {
+  if (kind === 'notEnough') return drill.word;
+  return SUBSTITUTE[kind] + drill.word.slice(drill.soundLetters);
 }

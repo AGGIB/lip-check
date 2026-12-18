@@ -1,0 +1,290 @@
+/* Camera screens: dark, so the face is lit by the screen and the orange contour pops. */
+.stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  color: var(--night-ink);
+  background: var(--night);
+}
+
+.stage__bar {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 3;
+  padding-bottom: var(--space-5);
+  background: linear-gradient(to bottom, rgba(21, 16, 13, 0.75), transparent);
+}
+
+.stage__camera {
+  position: relative;
+  flex: none;
+  height: 54%;
+  overflow: hidden;
+  border-radius: 0 0 var(--radius-sheet) var(--radius-sheet);
+  background: var(--night-2);
+}
+
+.stage__video,
+.stage__overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.stage__video {
+  object-fit: cover;
+  transform: scaleX(-1);
+}
+
+/* The giant word sits on this fade where the camera ends. */
+.stage__camera::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 38%;
+  background: linear-gradient(to bottom, transparent, rgba(21, 16, 13, 0.9));
+  pointer-events: none;
+}
+
+.stage--dimmed .stage__video {
+  filter: brightness(0.55) saturate(0.8);
+}
+
+.stage__panel {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0 var(--space-5) max(env(safe-area-inset-bottom), var(--space-3));
+}
+
+/* Live status chip */
+.chip {
+  position: absolute;
+  top: calc(max(env(safe-area-inset-top), var(--space-4)) + 56px);
+  left: 50%;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 6px 14px 6px 12px;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-small);
+  font-weight: 650;
+  white-space: nowrap;
+  background: rgba(21, 16, 13, 0.78);
+  transform: translateX(-50%);
+}
+
+.chip__dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--bad);
+  animation: chip-blink 1s steps(2, jump-none) infinite;
+}
+
+.chip--warn .chip__dot {
+  background: var(--orange);
+  animation: none;
+}
+
+@keyframes chip-blink {
+  to {
+    opacity: 0.25;
+  }
+}
+
+/* Word prompt */
+.say {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.word {
+  margin: calc(var(--text-giant) * -0.6) 0 0 -0.05em;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: var(--text-giant);
+  line-height: 1;
+  letter-spacing: -0.05em;
+  text-transform: uppercase;
+  color: var(--night-ink);
+}
+
+.word__sound {
+  color: var(--orange);
+}
+
+.say__meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: var(--space-3) 0 var(--space-2);
+  font-size: var(--text-small);
+  font-weight: 600;
+  color: var(--night-ink-2);
+}
+
+.steps {
+  display: flex;
+  gap: 5px;
+}
+
+.steps span {
+  width: 18px;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(246, 238, 230, 0.2);
+}
+
+.steps .is-done {
+  background: var(--orange);
+}
+
+.steps .is-current {
+  background: var(--night-ink);
+}
+
+.say__hint {
+  max-width: 30ch;
+  margin: 0;
+  font-size: var(--text-lead);
+  line-height: 1.4;
+}
+
+.record-area {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  margin-top: auto;
+  padding-top: var(--space-4);
+}
+
+.record {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 84px;
+  height: 84px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--orange);
+  box-shadow: 0 0 0 7px rgba(255, 106, 19, 0.2);
+  transition:
+    transform var(--dur-fast) var(--ease-out),
+    background-color var(--dur) var(--ease-out),
+    box-shadow var(--dur) var(--ease-out);
+}
+
+.record:hover:not(:disabled) {
+  box-shadow: 0 0 0 10px rgba(255, 106, 19, 0.26);
+}
+
+.record:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.record:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.record__core {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--night);
+  transition:
+    border-radius var(--dur) var(--ease-out),
+    transform var(--dur) var(--ease-out);
+}
+
+.record--on {
+  background: var(--bad);
+  box-shadow: 0 0 0 7px rgba(214, 31, 87, 0.25);
+}
+
+.record--on .record__core {
+  border-radius: 7px;
+  transform: scale(0.8);
+}
+
+.record--on::before {
+  content: '';
+  position: absolute;
+  inset: -7px;
+  border: 3px solid var(--bad);
+  border-radius: 50%;
+  animation: record-pulse 1.1s var(--ease-out) infinite;
+}
+
+@keyframes record-pulse {
+  from {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.4);
+  }
+}
+
+.record-label {
+  min-height: 1.5em;
+  font-weight: 650;
+}
+
+.say__quiet {
+  align-self: center;
+  color: var(--night-ink-2);
+}
+
+/* Calibration */
+.calib {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: var(--space-4);
+  padding-top: var(--space-6);
+}
+
+.calib__meter {
+  display: flex;
+  gap: 6px;
+}
+
+.calib__meter span {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: rgba(246, 238, 230, 0.16);
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.calib__meter .is-on {
+  background: var(--orange);
+}
+
+.calib--done .calib__meter span {
+  background: var(--good);
+}
+
+.calib__status {
+  max-width: 17ch;
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 650;
+  font-size: var(--text-title);
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+}

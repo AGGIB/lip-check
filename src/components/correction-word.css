@@ -1,0 +1,100 @@
+.cw {
+  display: inline-flex;
+  align-items: flex-end;
+  font-family: var(--font-display);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 0.9;
+  color: var(--ink);
+}
+
+.cw--hero {
+  font-size: var(--text-hero);
+  padding-top: 0.55em;
+}
+
+.cw--title {
+  font-size: 2.5rem;
+  padding-top: 0.6em;
+}
+
+.cw__wrong {
+  position: relative;
+  display: inline-block;
+}
+
+.cw__strike {
+  position: absolute;
+  inset: 30% -12% auto -12%;
+  width: 124%;
+  height: 40%;
+  overflow: visible;
+}
+
+.cw__strike path {
+  fill: none;
+  stroke: var(--orange);
+  stroke-width: 9;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+}
+
+.cw--hero .cw__strike path {
+  stroke-width: 14;
+}
+
+.cw--bad .cw__strike path {
+  stroke: var(--bad);
+}
+
+.cw--inverse .cw__strike path {
+  stroke: var(--paper);
+}
+
+.cw__fix {
+  position: absolute;
+  left: 50%;
+  bottom: 88%;
+  font-size: 0.56em;
+  color: var(--orange);
+  transform: translateX(-50%) rotate(-9deg);
+  transform-origin: 50% 100%;
+}
+
+.cw--bad .cw__fix {
+  color: var(--good);
+}
+
+.cw--inverse .cw__fix {
+  color: var(--paper);
+}
+
+/* One orchestrated moment: the word appears, gets struck, gets fixed. */
+.cw--animate .cw__strike path {
+  stroke-dashoffset: 1;
+  animation: cw-strike 360ms var(--ease-out) 650ms forwards;
+}
+
+.cw--animate .cw__fix {
+  opacity: 0;
+  animation: cw-fix 420ms var(--ease-back) 1000ms forwards;
+}
+
+@keyframes cw-strike {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes cw-fix {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(0.15em) rotate(-9deg) scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) rotate(-9deg) scale(1);
+  }
+}

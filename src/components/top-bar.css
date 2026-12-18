@@ -1,0 +1,50 @@
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: max(env(safe-area-inset-top), var(--space-4)) var(--space-5) var(--space-2);
+}
+
+.wordmark {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.0625rem;
+  letter-spacing: -0.02em;
+}
+
+.wordmark__by {
+  margin-left: 0.25em;
+  font-family: var(--font-ui);
+  font-weight: 500;
+  font-size: 0.875rem;
+  letter-spacing: 0;
+  color: var(--ink-2);
+}
+
+.topbar--night {
+  color: var(--night-ink);
+}
+
+.topbar--night .wordmark__by {
+  color: var(--night-ink-2);
+}
+
+.lang {
+  min-width: 44px;
+  min-height: 36px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-pill);
+  font-weight: 650;
+  font-size: var(--text-small);
+  background: rgba(28, 22, 18, 0.07);
+}
+
+.lang:hover {
+  background: rgba(28, 22, 18, 0.12);
+}
+
+.topbar--night .lang {
+  background: rgba(246, 238, 230, 0.14);
+}
