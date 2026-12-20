@@ -21,6 +21,8 @@ const MUSIC = join(OUT_DIR, 'music.wav');
 const SIZE = { width: 1920, height: 1080 } as const;
 const PORT = 5198;
 const JPEG_QUALITY = 92;
+/** x264 quality. 20 keeps type and UI crisp; the halftone shots, where every dot changes at once, stay affordable. */
+const VIDEO_CRF = 20;
 
 type Lang = 'en' | 'ru';
 
@@ -151,7 +153,7 @@ function startEncoder(out: string, audioOffset: number, tail: number): Encoder {
     '-preset',
     'slow',
     '-crf',
-    '17',
+    String(VIDEO_CRF),
     '-pix_fmt',
     'yuv420p',
     '-c:a',

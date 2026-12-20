@@ -1,51 +1,99 @@
 /**
  * The launch video's timeline, shared by the picture (video/src) and the soundtrack (video/audio), so cuts land on
  * the beat. 120 BPM: one beat = 0.5 s, one bar = 2 s.
+ *
+ * The cut follows the launch-video grammar of the references (Higgsfield's launches on X): a cold open on the
+ * result, a title card, a fast montage of capabilities (a shot every 1.5–3 s), a strobe recap, a minimal end card.
  */
 export const BPM = 120;
 export const BEAT_S = 60 / BPM;
 export const BAR_S = BEAT_S * 4;
 export const FPS = 30;
 
-export type SceneId = 'hook' | 'lips' | 'reveal' | 'demo' | 'words' | 'loop' | 'privacy' | 'end';
+export type ShotId =
+  | 'say'
+  | 'hear'
+  | 'title'
+  | 'reads'
+  | 'macro'
+  | 'record'
+  | 'verdict'
+  | 'proof'
+  | 'clean'
+  | 'score'
+  | 'share'
+  | 'dare'
+  | 'message'
+  | 'friend'
+  | 'device'
+  | 'recap'
+  | 'logo'
+  | 'end';
 
-export interface Scene {
-  readonly id: SceneId;
+export interface Shot {
+  readonly id: ShotId;
   readonly start: number;
   readonly end: number;
 }
 
-const bars = (n: number): number => n * BAR_S;
-
-/** Scene boundaries in seconds, on bar lines. */
-export const SCENES: readonly Scene[] = [
-  { id: 'hook', start: 0, end: bars(2) },
-  { id: 'lips', start: bars(2), end: bars(4) },
-  { id: 'reveal', start: bars(4), end: bars(6) },
-  { id: 'demo', start: bars(6), end: bars(10) },
-  { id: 'words', start: bars(10), end: bars(13) },
-  { id: 'loop', start: bars(13), end: bars(16) },
-  { id: 'privacy', start: bars(16), end: bars(18) },
-  { id: 'end', start: bars(18), end: bars(21) },
+/** Shot lengths in beats, in order. They add up to 80 beats: 40 s. */
+const SHOT_BEATS: ReadonlyArray<readonly [ShotId, number]> = [
+  ['say', 4],
+  ['hear', 4],
+  ['title', 4],
+  ['reads', 4],
+  ['macro', 4],
+  ['record', 4],
+  ['verdict', 4],
+  ['proof', 4],
+  ['clean', 3],
+  ['score', 5],
+  ['share', 6],
+  ['dare', 4],
+  ['message', 4],
+  ['friend', 6],
+  ['device', 4],
+  ['recap', 8],
+  ['logo', 4],
+  ['end', 4],
 ];
 
-export const DURATION_S = SCENES[SCENES.length - 1]?.end ?? 0;
-
-export function sceneAt(t: number): { readonly scene: Scene; readonly local: number } {
-  const scene = SCENES.find((s) => t >= s.start && t < s.end) ?? SCENES[SCENES.length - 1];
-  if (!scene) throw new Error('timeline has no scenes');
-  return { scene, local: t - scene.start };
+function layOut(beats: ReadonlyArray<readonly [ShotId, number]>): Shot[] {
+  let at = 0;
+  return beats.map(([id, length]) => {
+    const shot = { id, start: at * BEAT_S, end: (at + length) * BEAT_S };
+    at += length;
+    return shot;
+  });
 }
 
-export function sceneStart(id: SceneId): number {
-  const scene = SCENES.find((s) => s.id === id);
-  if (!scene) throw new Error(`no scene ${id}`);
-  return scene.start;
+export const SHOTS: readonly Shot[] = layOut(SHOT_BEATS);
+
+export const DURATION_S = SHOTS[SHOTS.length - 1]?.end ?? 0;
+
+export function shotAt(t: number): { readonly shot: Shot; readonly local: number } {
+  const shot = SHOTS.find((s) => t >= s.start && t < s.end) ?? SHOTS[SHOTS.length - 1];
+  if (!shot) throw new Error('timeline has no shots');
+  return { shot, local: t - shot.start };
 }
 
-/** Moments the soundtrack accents (seconds): the "vell" glitch in the hook, the logo hit, the final hit. */
+export function shotStart(id: ShotId): number {
+  const shot = SHOTS.find((s) => s.id === id);
+  if (!shot) throw new Error(`no shot ${id}`);
+  return shot.start;
+}
+
+/**
+ * The recap strobe: six one-beat flashes, then four half-beat flashes into the logo. Seconds from the recap's start.
+ */
+export const RECAP_FLASHES: readonly number[] = [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.25, 3.5, 3.75];
+
+/** Moments the soundtrack accents (seconds): the "vell" glitch, the title hit, the recap build, the logo hit. */
 export const ACCENTS = {
-  glitch: 2.0,
-  reveal: sceneStart('reveal'),
-  finale: sceneStart('end'),
+  glitch: shotStart('hear'),
+  title: shotStart('title'),
+  breakdown: shotStart('device'),
+  recap: shotStart('recap'),
+  finale: shotStart('logo'),
+  end: shotStart('end'),
 } as const;

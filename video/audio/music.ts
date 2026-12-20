@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
-import { ACCENTS, BAR_S, BEAT_S, DURATION_S, SCENES } from '../timeline';
+import { ACCENTS, BAR_S, BEAT_S, DURATION_S, RECAP_FLASHES, SHOTS } from '../timeline';
 import {
   bass,
   Bus,
@@ -21,7 +21,8 @@ import { encodeWav } from './wav';
 
 /**
  * The launch soundtrack, written to video/out/music.wav:  node scripts/run-ts.mjs video/audio/music.ts
- * A minor, i–VI–III–VII, 120 BPM. Sections follow the picture's scenes (video/timeline.ts).
+ * A minor, i–VI–III–VII, 120 BPM. Sections follow the picture's shots (video/timeline.ts): a held-back cold open,
+ * the drop on the title, a groove under the montage, a bar of air, a build under the strobe and the logo hit.
  */
 
 const ROOT = resolve(dirname(new URL(import.meta.url).pathname), '../..');
@@ -41,11 +42,29 @@ const PROGRESSION: readonly ChordSpec[] = [
   { root: 49, notes: [196, 246.94, 293.66] },
 ];
 
-const chordAt = (t: number): ChordSpec => PROGRESSION[Math.floor(t / BAR_S) % PROGRESSION.length] ?? PROGRESSION[0]!;
+/** The progression starts on the title, so the cold open leans into it (C, G) and the drop lands on A minor. */
+const chordAt = (t: number): ChordSpec => {
+  const bar = Math.floor((t - ACCENTS.title) / BAR_S);
+  const n = PROGRESSION.length;
+  return PROGRESSION[((bar % n) + n) % n] ?? PROGRESSION[0]!;
+};
 
-const GROOVE = { from: 8, to: 32 } as const;
-const BREAKDOWN = { from: 32, to: 36 } as const;
-const ARP_FROM = 20;
+/** The groove runs from the title to the breakdown, then again under the logo. */
+const GROOVES = [
+  { from: ACCENTS.title, to: ACCENTS.breakdown },
+  { from: ACCENTS.finale, to: ACCENTS.end },
+] as const;
+/** Layers that join later, so the montage keeps climbing: the arpeggio with the verdict, its octave with the share. */
+const ARP_FROM = shotStartOf('verdict');
+const LIFT_FROM = shotStartOf('share');
+/** Shots that arrive on a whip pan get a whoosh. */
+const WHOOSHED = new Set(['reads', 'macro', 'record', 'verdict', 'proof', 'clean', 'score', 'share', 'dare', 'message', 'friend', 'device']);
+
+function shotStartOf(id: string): number {
+  const shot = SHOTS.find((s) => s.id === id);
+  if (!shot) throw new Error(`no shot ${id}`);
+  return shot.start;
+}
 
 function beatsBetween(from: number, to: number, step: number): number[] {
   const out: number[] = [];
@@ -53,72 +72,76 @@ function beatsBetween(from: number, to: number, step: number): number[] {
   return out;
 }
 
+const inGroove = (step: number): number[] => GROOVES.flatMap((g) => beatsBetween(g.from, g.to, step));
+const recapHits = (): number[] => RECAP_FLASHES.map((at) => ACCENTS.recap + at);
+
 function drums(bus: Bus, send: Bus, rand: () => number): number[] {
-  const kicks = [
-    ...beatsBetween(4, 8, BEAT_S * 2), // half-time in the build
-    ...beatsBetween(GROOVE.from, GROOVE.to, BEAT_S),
-    ACCENTS.finale,
-  ];
+  const kicks = [...inGroove(BEAT_S), ...recapHits(), ACCENTS.end];
   for (const t of kicks) bus.add(t, kick(), 0.95);
-  for (const t of beatsBetween(GROOVE.from + BEAT_S, GROOVE.to, BEAT_S * 2)) {
-    const c = clap(rand);
-    bus.add(t, c, 0.42);
-    send.add(t, c, 0.25);
+  // the cold open: a heartbeat, not a beat
+  for (const t of beatsBetween(0, ACCENTS.glitch, BEAT_S * 2)) bus.add(t, kick(), 0.45);
+  for (const g of GROOVES) {
+    for (const t of beatsBetween(g.from + BEAT_S, g.to, BEAT_S * 2)) {
+      const c = clap(rand);
+      bus.add(t, c, 0.42);
+      send.add(t, c, 0.25);
+    }
   }
-  for (const t of beatsBetween(0.5, GROOVE.to, BEAT_S / 2)) {
-    const offBeat = Math.abs((t / BEAT_S) % 1 - 0.5) < 1e-6;
-    const inIntro = t < GROOVE.from;
-    bus.add(t, hat(rand, offBeat && !inIntro), inIntro ? 0.1 : offBeat ? 0.16 : 0.12, offBeat ? 0.3 : -0.3);
+  for (const t of beatsBetween(0.5, ACCENTS.title, BEAT_S / 2)) bus.add(t, hat(rand, false), 0.09, -0.3);
+  for (const t of inGroove(BEAT_S / 2)) {
+    const offBeat = Math.abs(((t / BEAT_S) % 1) - 0.5) < 1e-6;
+    bus.add(t, hat(rand, offBeat), offBeat ? 0.16 : 0.12, offBeat ? 0.3 : -0.3);
   }
-  // snare roll into the logo hit
-  beatsBetween(7, 8, BEAT_S / 4).forEach((t, i) => bus.add(t, clap(rand), 0.08 + i * 0.03, 0.1));
+  // sixteenths once the growth loop starts
+  for (const t of beatsBetween(LIFT_FROM + BEAT_S / 4, ACCENTS.breakdown, BEAT_S / 2)) bus.add(t, hat(rand, false), 0.07, 0.45);
+  // rolls into the title and into the logo
+  beatsBetween(ACCENTS.title - BEAT_S * 2, ACCENTS.title, BEAT_S / 4).forEach((t, i) => bus.add(t, clap(rand), 0.06 + i * 0.03, 0.1));
+  beatsBetween(ACCENTS.finale - BEAT_S, ACCENTS.finale, BEAT_S / 8).forEach((t, i) => bus.add(t, clap(rand), 0.08 + i * 0.03, -0.1));
   return kicks;
 }
 
 function harmony(bus: Bus, send: Bus): void {
-  for (const t of beatsBetween(0, 8, BAR_S)) {
-    const p = pad(chordAt(t).notes, BAR_S + 0.4);
-    bus.add(t, p, 0.22);
-    send.add(t, p, 0.2);
+  for (const t of [...beatsBetween(0, ACCENTS.title, BAR_S), ...beatsBetween(ACCENTS.breakdown, ACCENTS.finale, BAR_S)]) {
+    const p = pad(chordAt(t).notes, BAR_S + 0.5);
+    bus.add(t, p, 0.24);
+    send.add(t, p, 0.26);
   }
-  for (const t of beatsBetween(4, GROOVE.to, BEAT_S / 2)) {
-    if (t < 6) continue; // bass enters a bar into the build
-    bus.add(t, bass(chordAt(t).root, BEAT_S / 2 - 0.02), 0.42);
-  }
-  for (const t of beatsBetween(GROOVE.from, GROOVE.to, BEAT_S)) {
+  for (const t of inGroove(BEAT_S / 2)) bus.add(t, bass(chordAt(t).root, BEAT_S / 2 - 0.02), 0.42);
+  for (const t of recapHits()) bus.add(t, bass(chordAt(t).root, 0.2), 0.4);
+  for (const t of inGroove(BEAT_S)) {
     const stab = chord(chordAt(t).notes.map((f) => f * 2), 0.35, 2600, 0.12);
     bus.add(t + BEAT_S / 2, stab, 0.24, 0.15);
     send.add(t + BEAT_S / 2, stab, 0.12);
   }
-  for (const [i, t] of beatsBetween(ARP_FROM, GROOVE.to, BEAT_S / 4).entries()) {
+  const arps = [...beatsBetween(ARP_FROM, ACCENTS.breakdown, BEAT_S / 4), ...beatsBetween(ACCENTS.finale, ACCENTS.end, BEAT_S / 4)];
+  for (const [i, t] of arps.entries()) {
     const notes = chordAt(t).notes;
     const f = (notes[i % notes.length] ?? 220) * 4;
     bus.add(t, chord([f], 0.12, 3500, 0.05), 0.07, i % 2 === 0 ? -0.5 : 0.5);
+    if (t >= LIFT_FROM && i % 2 === 0) bus.add(t, chord([f * 2], 0.1, 5200, 0.05), 0.035, i % 4 === 0 ? 0.6 : -0.6);
   }
-  for (const t of beatsBetween(BREAKDOWN.from, BREAKDOWN.to, BAR_S)) {
-    const p = pad(chordAt(t).notes, BAR_S + 0.6);
-    bus.add(t, p, 0.26);
-    send.add(t, p, 0.3);
-  }
-  const finalChord = chord([110, 220, 261.63, 329.63, 440], DURATION_S - ACCENTS.finale + TAIL_S, 1800, 2.2);
-  bus.add(ACCENTS.finale, finalChord, 0.32);
-  send.add(ACCENTS.finale, finalChord, 0.3);
+  const finalChord = chord([110, 220, 261.63, 329.63, 440], DURATION_S - ACCENTS.end + TAIL_S, 1800, 2.2);
+  bus.add(ACCENTS.end, finalChord, 0.34);
+  send.add(ACCENTS.end, finalChord, 0.32);
 }
 
 function effects(bus: Bus, send: Bus, rand: () => number): void {
-  bus.add(6, riser(2, rand), 0.3);
-  bus.add(34, riser(2, rand), 0.26);
-  for (const at of [ACCENTS.reveal, ACCENTS.finale]) {
+  bus.add(ACCENTS.glitch, riser(ACCENTS.title - ACCENTS.glitch, rand), 0.28);
+  bus.add(ACCENTS.recap, riser(ACCENTS.finale - ACCENTS.recap, rand), 0.34);
+  for (const [at, gain] of [
+    [ACCENTS.title, 0.85],
+    [ACCENTS.finale, 0.9],
+    [ACCENTS.end, 0.45],
+  ] as const) {
     const hit = impact(rand);
-    bus.add(at, hit, 0.85);
+    bus.add(at, hit, gain);
     send.add(at, hit, 0.35);
   }
   // the "vell" moment: a short hit and a stuttered stab
-  bus.add(ACCENTS.glitch, impact(rand).slice(0, Math.round(0.5 * SAMPLE_RATE)), 0.55);
-  for (let i = 0; i < 4; i += 1) bus.add(ACCENTS.glitch + i * 0.0625, chord([440, 466.16], 0.05, 4000, 0.02), 0.12);
-  for (const s of SCENES.slice(1)) {
-    if (s.start === ACCENTS.reveal || s.start === ACCENTS.finale) continue;
-    bus.add(s.start - 0.35, whoosh(0.5, rand), 0.22, 0);
+  bus.add(ACCENTS.glitch, impact(rand).slice(0, Math.round(0.5 * SAMPLE_RATE)), 0.6);
+  for (let i = 0; i < 5; i += 1) bus.add(ACCENTS.glitch + i * 0.0625, chord([440, 466.16], 0.05, 4000, 0.02), 0.13, i % 2 === 0 ? -0.4 : 0.4);
+  for (const shot of SHOTS) {
+    if (WHOOSHED.has(shot.id)) bus.add(shot.start - 0.3, whoosh(0.45, rand), 0.2, 0);
   }
 }
 

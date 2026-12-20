@@ -194,3 +194,133 @@ export function ShareClip({ content, scenes, ms, className }: ShareClipProps) {
   const ref = useDraw(CLIP.width, CLIP.height, (ctx) => drawClipFrame(ctx, content, scenes, ms), [content, scenes, ms]);
   return <canvas ref={ref} width={CLIP.width} height={CLIP.height} className={className} aria-hidden="true" />;
 }
+
+export interface HalftoneLook {
+  /** Dot colour and the background the dots sit on. */
+  readonly dot: string;
+  readonly ground: string;
+  /** Dots grow with brightness on a dark ground, with darkness on a light one. */
+  readonly bright: boolean;
+}
+
+interface HalftoneProps {
+  readonly footage: Footage;
+  readonly seconds: number;
+  readonly width: number;
+  readonly height: number;
+  /** Frame width in mouth widths: how tight the shot is. */
+  readonly zoom: number;
+  /** Where the mouth sits in the frame, as shares of its width and height. */
+  readonly mouthX?: number;
+  readonly mouthY?: number;
+  /** Halftone cell in pixels. */
+  readonly cell?: number;
+  readonly look: HalftoneLook;
+  /** 0..1: the tracked lip contour. */
+  readonly contour?: number;
+  /** 0..1: how much of the 478-point face mesh has appeared. */
+  readonly mesh?: number;
+  readonly meshColor?: string;
+  readonly className?: string;
+}
+
+const LUMA_FLOOR = 0.16;
+const LUMA_CEILING = 0.78;
+/**
+ * Dot sizes come in steps, like a coarse print screen. Besides the look, it keeps the picture still where the face
+ * is still: sensor noise no longer nudges every dot on every frame, so only the moving mouth changes.
+ */
+const TONE_STEPS = 8;
+
+/**
+ * The face as the model sees it: a halftone of the real footage with the real tracked landmarks on top. The source
+ * is 360 × 288 studio video, so it is drawn as crisp dots rather than blown up into blur.
+ */
+export function HalftoneFace({ footage, seconds, width, height, zoom, mouthX = 0.5, mouthY = 0.5, cell = 16, look, contour = 0, mesh = 0, meshColor = '#FFFAF4', className }: HalftoneProps) {
+  const steady = useSteadyMouth(footage);
+  const sampler = useMemo(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.ceil(width / cell) + 1;
+    canvas.height = Math.ceil(height / (cell * 0.866)) + 1;
+    return canvas;
+  }, [width, height, cell]);
+  const ref = useDraw(
+    width,
+    height,
+    (ctx) => {
+      const i = frameIndex(footage, seconds);
+      const image = footage.images[i];
+      const sample = sampler.getContext('2d', { willReadFrequently: true });
+      if (!image || !sample) return;
+      const bw = steady.width * zoom;
+      const bh = (bw * height) / width;
+      // The picture is mirrored like a selfie, so the mouth's horizontal share is taken from the other side.
+      const bx = steady.centre.x - bw * (1 - mouthX);
+      const by = steady.centre.y - bh * mouthY;
+      const k = width / bw;
+      sample.save();
+      sample.translate(sampler.width, 0);
+      sample.scale(-1, 1);
+      sample.imageSmoothingQuality = 'high';
+      sample.drawImage(image, bx, by, bw, bh, 0, 0, sampler.width, sampler.height);
+      sample.restore();
+      const pixels = sample.getImageData(0, 0, sampler.width, sampler.height).data;
+      const rowH = cell * 0.866;
+      ctx.fillStyle = look.ground;
+      ctx.fillRect(0, 0, width, height);
+      ctx.fillStyle = look.dot;
+      ctx.beginPath();
+      for (let row = 0; row < sampler.height; row += 1) {
+        const offset = row % 2 === 0 ? 0 : cell / 2;
+        for (let col = 0; col < sampler.width; col += 1) {
+          const p = (row * sampler.width + col) * 4;
+          const luma = (0.299 * (pixels[p] ?? 0) + 0.587 * (pixels[p + 1] ?? 0) + 0.114 * (pixels[p + 2] ?? 0)) / 255;
+          const tone = Math.round(Math.min(1, Math.max(0, (luma - LUMA_FLOOR) / (LUMA_CEILING - LUMA_FLOOR))) * TONE_STEPS) / TONE_STEPS;
+          const radius = cell * 0.62 * Math.sqrt(look.bright ? tone : 1 - tone);
+          if (radius < 0.6) continue;
+          const x = col * cell + offset;
+          const y = row * rowH;
+          ctx.moveTo(x + radius, y);
+          ctx.arc(x, y, radius, 0, Math.PI * 2);
+        }
+      }
+      ctx.fill();
+      const points = footage.frames[i]?.points;
+      if (!points) return;
+      ctx.save();
+      ctx.translate(width, 0);
+      ctx.scale(-1, 1);
+      const map = (p: Point): Point => ({ x: (p.x - bx) * k, y: (p.y - by) * k });
+      if (mesh > 0) {
+        const shown = Math.floor(points.length * Math.min(1, mesh));
+        ctx.fillStyle = meshColor;
+        ctx.beginPath();
+        for (let j = 0; j < shown; j += 1) {
+          const q = map(points[j] ?? { x: 0, y: 0 });
+          ctx.moveTo(q.x + 3.2, q.y);
+          ctx.arc(q.x, q.y, 3.2, 0, Math.PI * 2);
+        }
+        ctx.fill();
+      }
+      if (contour > 0) {
+        ctx.globalAlpha = Math.min(1, contour);
+        drawLipOverlay(ctx, points, scaleStyle({ ...LIVE_STYLE, stroke: meshColor, inner: meshColor }, Math.max(1.6, k / 2.4)), map);
+      }
+      ctx.restore();
+    },
+    [footage, seconds, width, height, zoom, mouthX, mouthY, cell, look, contour, mesh, meshColor, steady, sampler],
+  );
+  return <canvas ref={ref} width={width} height={height} className={className} aria-hidden="true" />;
+}
+
+/** Real measurements of the mouth at a moment, in mouth widths at rest: what the readouts in the video print. */
+export function mouthReadout(footage: Footage, seconds: number): { readonly width: number; readonly opening: number } | null {
+  const points = pointsAt(footage, seconds);
+  if (!points) return null;
+  const rest = footage.frames.find((f) => f.points)?.points;
+  const base = rest ? mouthWidth(rest) : 0;
+  const top = points[13];
+  const bottom = points[14];
+  if (!base || !top || !bottom) return null;
+  return { width: mouthWidth(points) / base, opening: Math.hypot(top.x - bottom.x, top.y - bottom.y) / base };
+}

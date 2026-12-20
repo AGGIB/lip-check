@@ -14,12 +14,13 @@ import type { Footage } from './footage';
  * The staged session the video shows. The verdicts are scripted (the demo is staged, see the README), but every
  * word on screen comes from the app's own code: describeVerdict, rowLabel, accentScore and the share-clip renderer.
  *
- * The lips are real GRID frames picked to match each verdict: the "v" of "with v" for a W said as V, the "th" of
- * "three" for a clean TH, the "w" of "white" for a V said as W.
+ * The lips are real GRID frames picked to match each verdict: the "v" of "with v" for a W said as V, and the "v" of
+ * "by v" for a clean V. TH gets no verdict, exactly as in the app: the shipped model does not judge it yet.
  */
 interface StagedTake {
   readonly footage: string;
   readonly status: TakeResult['status'];
+  readonly reason?: TakeResult['reason'];
   readonly errorKind?: TakeResult['errorKind'];
   readonly produced: TakeResult['produced'];
   readonly score: number;
@@ -27,19 +28,19 @@ interface StagedTake {
   readonly keyFrameIndex: number;
 }
 
-export const FOOTAGE_IDS = ['s1_srwv3a', 's1_pwwy3s'] as const;
+export const FOOTAGE_IDS = ['s1_srwv3a', 's1_swbv3s'] as const;
 export type FootageId = (typeof FOOTAGE_IDS)[number];
 
 const STAGED: readonly StagedTake[] = [
   { footage: 's1_srwv3a', status: 'mistake', errorKind: 'wAsV', produced: 'lipTeeth', score: 31, window: [24, 35], keyFrameIndex: 31 },
-  { footage: 's1_srwv3a', status: 'ok', produced: 'dental', score: 98, window: [32, 42], keyFrameIndex: 37 },
-  { footage: 's1_pwwy3s', status: 'mistake', errorKind: 'vAsW', produced: 'round', score: 30, window: [16, 27], keyFrameIndex: 22 },
+  { footage: 's1_srwv3a', status: 'unclear', reason: 'notJudged', produced: null, score: 0, window: [32, 42], keyFrameIndex: 37 },
+  { footage: 's1_swbv3s', status: 'ok', produced: 'lipTeeth', score: 88, window: [26, 37], keyFrameIndex: 33 },
 ];
 
-/** The friend who opens the challenge link: two clean sounds and a W for a V, 81 in total. */
-const FRIEND: readonly Pick<StagedTake, 'status' | 'errorKind' | 'produced' | 'score'>[] = [
+/** The friend who opens the challenge link: a clean W and a W for a V, 74 in total. */
+const FRIEND: readonly Pick<StagedTake, 'status' | 'reason' | 'errorKind' | 'produced' | 'score'>[] = [
   { status: 'ok', produced: 'round', score: 92 },
-  { status: 'ok', produced: 'dental', score: 96 },
+  { status: 'unclear', reason: 'notJudged', produced: null, score: 0 },
   { status: 'mistake', errorKind: 'vAsW', produced: 'round', score: 55 },
 ];
 
@@ -55,7 +56,7 @@ export interface SessionWord {
 
 export interface FriendRow {
   readonly drill: Drill;
-  readonly tone: 'good' | 'bad';
+  readonly tone: 'good' | 'bad' | 'neutral';
   readonly row: string;
   readonly score: number;
 }
@@ -77,6 +78,7 @@ function resultFor(drill: Drill, staged: StagedTake): TakeResult {
     pExpected: staged.status === 'ok' ? 0.97 : 0.12,
     pError: staged.status === 'ok' ? 0.01 : 0.8,
     errorKind: staged.errorKind,
+    reason: staged.reason,
     score: staged.score,
     keyFrameIndex: staged.keyFrameIndex,
     onset: null,
@@ -129,7 +131,8 @@ export function buildSession(lang: Lang, footage: ReadonlyMap<string, Footage>):
     rows: TEST_DRILLS.map((drill, i): FriendRow => {
       const result = friendResults[i] as TakeResult;
       const label = rowLabel(result);
-      return { drill, tone: result.status === 'ok' ? 'good' : 'bad', row: t(label.key, label.vars), score: result.score };
+      const tone = result.status === 'ok' ? 'good' : result.status === 'mistake' ? 'bad' : 'neutral';
+      return { drill, tone, row: t(label.key, label.vars), score: result.score };
     }),
     summary: accentScore(friendResults),
   };

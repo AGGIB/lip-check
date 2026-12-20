@@ -8,8 +8,7 @@ import '../../../src/screens/final/final.css';
 import { ResultSheet } from '../../../src/screens/test/ResultSheet';
 import '../../../src/screens/test/test-flow.css';
 import { WordPanel } from '../../../src/screens/test/WordPanel';
-import { CLIP } from '../../../src/share/clipTimeline';
-import { FaceCamera, ShareClip } from '../canvases';
+import { FaceCamera } from '../canvases';
 import { clamp01 } from '../motion';
 import type { Session, SessionWord } from '../session';
 import { PHONE } from './Phone';
@@ -112,26 +111,10 @@ export function FriendResult({ session, name, count }: { readonly session: Sessi
               {row.drill.word.slice(row.drill.soundLetters)}
             </span>
             <span className="row__status">{row.row}</span>
-            <span className="row__score">{row.score}</span>
+            <span className="row__score">{row.tone === 'neutral' ? '–' : row.score}</span>
           </li>
         ))}
       </ol>
-    </div>
-  );
-}
-
-/** The share clip as the learner sees it before posting: full width, with the app's share button under it. */
-export function ClipViewer({ session, ms }: { readonly session: Session; readonly ms: number }) {
-  const { t } = useI18n();
-  const height = (PHONE.screenW * CLIP.height) / CLIP.width;
-  return (
-    <div className="viewer">
-      <ShareClip content={session.clip} scenes={session.clipScenes} ms={ms} className="viewer__clip" />
-      <div className="viewer__actions" style={{ top: height + 12 }}>
-        <button type="button" className="btn btn--primary">
-          {t('final.shareVideoNow')}
-        </button>
-      </div>
     </div>
   );
 }
