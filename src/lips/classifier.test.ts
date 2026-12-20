@@ -99,4 +99,43 @@ describe('validateModel', () => {
     expect(() => validateModel(null)).toThrow();
     expect(() => validateModel('model')).toThrow();
   });
+
+  it('keeps the decision thresholds a trained model ships with', () => {
+    const decision = { okMin: 0.3, errorMin: 0.2, notEnoughMax: 0.1, producedMin: 0.25 };
+    expect(validateModel({ ...tinyModel(), decision }).decision).toEqual(decision);
+    expect(validateModel(tinyModel()).decision).toBeUndefined();
+  });
+
+  it('keeps per-sound thresholds', () => {
+    const shared = { okMin: 0.3, errorMin: 0.2, notEnoughMax: 0.1, producedMin: 0.25 };
+    const bySound = { V: { okMin: 0.5, errorMin: 0.4, notEnoughMax: 0, producedMin: 0.25 } };
+    expect(validateModel({ ...tinyModel(), decision: { ...shared, bySound } }).decision).toEqual({ ...shared, bySound });
+  });
+
+  it('keeps the sounds a model does not judge', () => {
+    const shared = { okMin: 0.3, errorMin: 0.2, notEnoughMax: 0.1, producedMin: 0.25 };
+    expect(validateModel({ ...tinyModel(), decision: { ...shared, abstain: ['TH'] } }).decision).toEqual({ ...shared, abstain: ['TH'] });
+  });
+
+  it('rejects a broken list of sounds the model does not judge', () => {
+    const shared = { okMin: 0.3, errorMin: 0.2, notEnoughMax: 0.1, producedMin: 0.25 };
+    expect(() => validateModel({ ...tinyModel(), decision: { ...shared, abstain: 'TH' } })).toThrow();
+    expect(() => validateModel({ ...tinyModel(), decision: { ...shared, abstain: [1] } })).toThrow();
+  });
+
+  it('rejects broken per-sound thresholds', () => {
+    const shared = { okMin: 0.3, errorMin: 0.2, notEnoughMax: 0.1, producedMin: 0.25 };
+    expect(() => validateModel({ ...tinyModel(), decision: { ...shared, bySound: { V: { okMin: 2 } } } })).toThrow();
+    expect(() => validateModel({ ...tinyModel(), decision: { ...shared, bySound: ['V'] } })).toThrow();
+  });
+
+  it.each([
+    ['a threshold above 1', { okMin: 1.2, errorMin: 0.2, notEnoughMax: 0.1, producedMin: 0.25 }],
+    ['a missing threshold', { okMin: 0.3, errorMin: 0.2, producedMin: 0.25 }],
+    ['"not enough" above "ok"', { okMin: 0.3, errorMin: 0.2, notEnoughMax: 0.4, producedMin: 0.25 }],
+    ['a negative threshold', { okMin: 0.3, errorMin: -0.1, notEnoughMax: 0.1, producedMin: 0.25 }],
+    ['null instead of thresholds', null],
+  ])('rejects decision thresholds with %s', (_label, decision) => {
+    expect(() => validateModel({ ...tinyModel(), decision })).toThrow();
+  });
 });

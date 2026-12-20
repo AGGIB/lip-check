@@ -43,6 +43,7 @@ const UNCLEAR_BODY: Readonly<Record<UnclearReason, StringKey>> = {
   noFace: 'res.unclear.noFace',
   noSpeech: 'res.unclear.noSpeech',
   lowConfidence: 'res.unclear.lowConfidence',
+  notJudged: 'res.notJudged.body',
 };
 
 function errorShape(drill: Drill, kind: MistakeKind): ArticulationClass | null {
@@ -71,6 +72,11 @@ export function describeVerdict(drill: Drill, result: TakeResult): Verdict {
   if (result.status === 'ok') {
     return { ...base, tone: 'good', title: 'res.ok.title', titleVars: { sound: drill.sound }, body: OK_BODY[drill.sound], focus: drill.target };
   }
+  if (result.status === 'unclear' && result.reason === 'notJudged') {
+    // Still a lesson: the learner's lips next to the target shape, and how to make the sound.
+    const vars = { sound: drill.sound };
+    return { ...base, tone: 'neutral', title: 'res.notJudged.title', titleVars: vars, body: 'res.notJudged.body', tip: SOUND_TIP[drill.sound], focus: null };
+  }
   if (result.status === 'unclear') {
     return { ...base, tone: 'neutral', title: 'res.unclear.title', body: UNCLEAR_BODY[result.reason ?? 'lowConfidence'], focus: null };
   }
@@ -83,6 +89,7 @@ export function describeVerdict(drill: Drill, result: TakeResult): Verdict {
 
 /** One line of the final report: "clean", "sounds like V", … */
 export function rowLabel(result: TakeResult | null): RowLabel {
+  if (result?.reason === 'notJudged') return { key: 'final.row.notJudged', vars: {} };
   if (!result || result.status === 'unclear') return { key: 'final.row.unclear', vars: {} };
   if (result.status === 'ok') return { key: 'final.row.ok', vars: {} };
   const kind = result.errorKind ?? 'notEnough';

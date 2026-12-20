@@ -49,6 +49,14 @@ Ask: "build a demo/MVP of a growth feature + a launch video for it" (refs: Higgs
   lands on a beat; music and SFX synthesized by a local script; footage = GRID speakers with real tracking overlays,
   dramatized prompts disclosed in credits/README.
 
+## Changed during the build
+
+- **Video renderer:** Remotion (~300 MB) did not fit on the disk. The video is a page with a deterministic `seek(t)`,
+  stepped frame by frame by headless Chrome and piped into ffmpeg (`video/render.ts`). Same idea, no extra package.
+- **Verdict thresholds:** tuned per sound by speaker-grouped cross-validation on right minus 2 × wrong verdicts
+  and shipped in `model.json`. On GRID no thresholds judge TH well enough, so the model abstains on it and the app
+  shows "no score for TH yet" with the lips and a tip, instead of asking for take after take (see `eval/README.md`).
+
 ## Approaches considered
 
 | | Approach | Trade-off | Verdict |

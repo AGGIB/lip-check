@@ -30,7 +30,7 @@ export default defineConfig({
   // eval.html (feature extraction for training) is served by the dev server only and never shipped.
   build: { target: 'es2022' },
   test: {
-    include: ['src/**/*.test.ts', 'eval/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'eval/**/*.test.ts', 'video/**/*.test.ts'],
     environment: 'node',
     coverage: {
       provider: 'v8',

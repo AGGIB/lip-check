@@ -1,0 +1,474 @@
+/* The launch video: a fixed 1920×1080 frame, every moving value set inline from the clock. */
+html,
+body {
+  overflow: hidden;
+  background: #000;
+}
+
+#root {
+  display: block;
+  padding: 0;
+}
+
+.viewport {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1920px;
+  height: 1080px;
+  transform-origin: 0 0;
+}
+
+.video {
+  position: relative;
+  width: 1920px;
+  height: 1080px;
+  overflow: clip;
+  font-family: var(--font-ui);
+  color: var(--ink);
+  background: var(--paper);
+}
+
+/* Time drives everything: the app's own CSS animations and transitions are switched off. */
+.video *,
+.video *::before,
+.video *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+.scene {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+}
+
+.scene--paper {
+  color: var(--ink);
+  background: var(--paper);
+}
+
+.scene--night {
+  color: var(--night-ink);
+  background: var(--night);
+}
+
+.scene--orange {
+  color: var(--ink);
+  background: var(--orange);
+}
+
+/* A line of type that rises out of its own baseline. */
+.line {
+  display: block;
+  overflow: clip;
+  padding-bottom: 0.08em;
+  margin-bottom: -0.08em;
+}
+
+.line__inner {
+  display: block;
+}
+
+.display {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  line-height: 0.98;
+}
+
+/* The correction mark (CorrectionWord) with its strike and fix driven by --strike / --fix. */
+.video .cw .cw__strike path {
+  stroke-dashoffset: var(--strike, 0);
+}
+
+.video .cw .cw__fix {
+  opacity: var(--fix, 1);
+  transform: translateX(-50%) translateY(calc((1 - var(--fix, 1)) * 0.15em)) rotate(-9deg) scale(calc(0.6 + 0.4 * var(--fix, 1)));
+}
+
+/* Hook */
+.hook {
+  display: grid;
+  place-items: center;
+}
+
+.hook__stack {
+  position: relative;
+}
+
+.hook__label {
+  position: absolute;
+  left: 0.6%;
+  bottom: 100%;
+  margin: 0 0 18px;
+  font-weight: 650;
+  font-size: 52px;
+  letter-spacing: -0.01em;
+  color: var(--ink-2);
+}
+
+.hook__word {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 400px;
+  line-height: 0.86;
+  letter-spacing: -0.055em;
+  white-space: nowrap;
+}
+
+.hook__sound {
+  color: var(--orange);
+}
+
+.hook__sound--bad {
+  color: var(--bad);
+}
+
+/* Lips */
+.lips__copy {
+  position: absolute;
+  top: 250px;
+  left: 140px;
+  font-size: 128px;
+}
+
+.lips__art {
+  position: absolute;
+  top: 160px;
+  right: 40px;
+}
+
+.lips__caption {
+  position: absolute;
+  left: 140px;
+  bottom: 120px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 0;
+  font-weight: 600;
+  font-size: 34px;
+  color: var(--night-ink-2);
+}
+
+.lips__dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--orange);
+}
+
+/* Reveal */
+.reveal {
+  display: grid;
+  place-items: center;
+}
+
+.reveal__lockup {
+  display: grid;
+  justify-items: center;
+}
+
+.reveal__name {
+  font-size: 236px;
+  color: var(--paper);
+}
+
+.reveal__by {
+  justify-self: end;
+  margin: 6px 12px 0 0;
+  font-weight: 650;
+  font-size: 64px;
+  letter-spacing: -0.02em;
+}
+
+.reveal__tagline {
+  margin: 64px 0 0;
+  font-weight: 600;
+  font-size: 54px;
+  letter-spacing: -0.015em;
+}
+
+.wipe {
+  position: absolute;
+  top: -400px;
+  left: 0;
+  width: 3000px;
+  height: 1900px;
+  background: var(--paper);
+  transform-origin: 0 50%;
+}
+
+/* Captions next to a phone (demo, loop) */
+.captions {
+  position: absolute;
+  top: 300px;
+  left: 140px;
+  display: grid;
+  gap: 26px;
+  width: 760px;
+  font-size: 80px;
+}
+
+.captions .display {
+  font-weight: 700;
+}
+
+.captions--narrow {
+  top: 250px;
+  left: 120px;
+  width: 640px;
+  font-size: 72px;
+}
+
+/* Words */
+.words__title {
+  position: absolute;
+  top: 110px;
+  left: 140px;
+  font-size: 124px;
+}
+
+.score {
+  position: absolute;
+  top: 92px;
+  right: 140px;
+  display: grid;
+  justify-items: end;
+  text-align: right;
+}
+
+.score__label {
+  margin: 0;
+  font-weight: 650;
+  font-size: 34px;
+  color: var(--night-ink-2);
+}
+
+.score__number {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 230px;
+  line-height: 0.9;
+  letter-spacing: -0.07em;
+}
+
+.score__tier {
+  margin: 8px 0 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 44px;
+  letter-spacing: -0.03em;
+  color: var(--orange);
+}
+
+.cards {
+  position: absolute;
+  left: 140px;
+  right: 140px;
+  bottom: 110px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 40px;
+}
+
+.card {
+  display: grid;
+  gap: 18px;
+  padding: 22px 22px 28px;
+  border-radius: 32px;
+  background: var(--night-2);
+}
+
+.card .still {
+  border-radius: 18px;
+}
+
+.card__row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: end;
+  padding: 0 6px;
+}
+
+.card__word {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 60px;
+  line-height: 1;
+  letter-spacing: -0.04em;
+}
+
+.card__sound {
+  color: var(--orange);
+}
+
+.card__score {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 56px;
+  line-height: 1;
+  letter-spacing: -0.04em;
+}
+
+.card__verdict {
+  margin: 0;
+  padding: 0 6px;
+  font-weight: 650;
+  font-size: 30px;
+}
+
+.card--good .card__verdict {
+  color: #3ed69a;
+}
+
+.card--bad .card__verdict {
+  color: #ff5d8f;
+}
+
+/* Loop */
+.bubble {
+  position: absolute;
+  display: grid;
+  gap: 10px;
+  width: 430px;
+  padding: 22px 26px 24px;
+  border-radius: 30px 30px 30px 8px;
+  background: #fff;
+  box-shadow: 0 30px 60px -30px rgba(28, 22, 18, 0.45);
+}
+
+.bubble__from {
+  margin: 0;
+  font-weight: 700;
+  font-size: 24px;
+  color: var(--orange-press);
+}
+
+.bubble__text {
+  margin: 0;
+  font-weight: 500;
+  font-size: 30px;
+  line-height: 1.3;
+}
+
+.bubble__link {
+  display: grid;
+  gap: 2px;
+  margin-top: 6px;
+  padding: 14px 18px;
+  border-radius: 18px;
+  background: var(--paper-2);
+}
+
+.bubble__link b {
+  font-family: var(--font-display);
+  font-size: 24px;
+  letter-spacing: -0.02em;
+}
+
+.bubble__link span {
+  font-size: 22px;
+  color: var(--ink-2);
+}
+
+.viewer {
+  position: absolute;
+  inset: 0;
+  background: var(--night);
+}
+
+.viewer__clip {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.viewer__actions {
+  position: absolute;
+  left: 20px;
+  right: 20px;
+}
+
+/* Privacy */
+.privacy {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 40px;
+  text-align: center;
+}
+
+.privacy__lock {
+  color: var(--orange);
+}
+
+.privacy__lines {
+  font-size: 112px;
+}
+
+.privacy__lines .line + .line {
+  color: var(--night-ink-2);
+}
+
+/* End */
+.end {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  text-align: center;
+}
+
+.end .cw {
+  font-size: 300px;
+}
+
+.end__lockup {
+  display: flex;
+  align-items: baseline;
+  gap: 18px;
+  margin: 40px 0 0;
+}
+
+.end__name {
+  font-size: 96px;
+  color: var(--paper);
+}
+
+.end__by {
+  font-weight: 650;
+  font-size: 44px;
+}
+
+.end__title {
+  margin: 26px 0 0;
+  font-weight: 600;
+  font-size: 50px;
+  letter-spacing: -0.015em;
+}
+
+.end__cta {
+  margin: 40px 0 0;
+  padding: 26px 52px;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 38px;
+  color: var(--paper);
+  background: var(--ink);
+}
+
+.end__credit {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 44px;
+  margin: 0;
+  font-weight: 500;
+  font-size: 22px;
+  color: rgba(28, 22, 18, 0.72);
+}

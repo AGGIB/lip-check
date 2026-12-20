@@ -1,11 +1,12 @@
 import type { Drill, ErrorKind } from '../drills/drills';
 import { toVector } from './baseline';
-import { classify, type SoftmaxModel } from './classifier';
+import { classify, type DecisionThresholds, type SoftmaxModel } from './classifier';
 import { detectOnset, type Onset, type Take } from './onset';
 import { wordScore, type TakeStatus } from './scoring';
 import { ARTICULATION_CLASSES, type ArticulationClass, type ClassProbabilities } from './types';
 
-export type UnclearReason = 'noFace' | 'noSpeech' | 'lowConfidence';
+/** `notJudged`: the model does not judge this sound yet (see `Decision.abstain`), so no take will get a verdict. */
+export type UnclearReason = 'noFace' | 'noSpeech' | 'lowConfidence' | 'notJudged';
 
 export interface TakeResult {
   readonly status: TakeStatus;
@@ -64,10 +65,10 @@ function aggregate(frames: readonly FrameProbs[]): ClassProbabilities {
   return Object.fromEntries(entries) as Record<ArticulationClass, number>;
 }
 
-function dominant(agg: ClassProbabilities): ArticulationClass {
+function dominant(agg: ClassProbabilities, producedMin: number): ArticulationClass {
   const visible = ARTICULATION_CLASSES.filter((c) => c !== 'other');
   const best = visible.reduce((a, b) => (agg[b] > agg[a] ? b : a));
-  return agg[best] >= ANALYSIS.producedMin ? best : 'other';
+  return agg[best] >= producedMin ? best : 'other';
 }
 
 function bestFrame(frames: readonly FrameProbs[], cls: ArticulationClass): number {
@@ -94,6 +95,14 @@ function unclear(drill: Drill, reason: UnclearReason, onset: Onset | null, windo
 export function analyzeTake(take: Take, drill: Drill, model: SoftmaxModel): TakeResult {
   const onset = detectOnset(take.frames, take.baseline);
   if (!onset) return unclear(drill, 'noSpeech', null, [0, -1]);
+  return judgeAtOnset(take, drill, model, onset);
+}
+
+/**
+ * The verdict for a known speech onset. `analyzeTake` finds the onset from the mic; the GRID evaluation
+ * (eval/train.ts) passes the onset from the corpus' word alignment, so both share exactly this decision logic.
+ */
+export function judgeAtOnset(take: Take, drill: Drill, model: SoftmaxModel, onset: Onset): TakeResult {
   const window = windowIndices(take, onset.t - ANALYSIS.preMs, onset.t + ANALYSIS.postMs);
   const core = windowIndices(take, onset.t - ANALYSIS.corePreMs, onset.t + ANALYSIS.postMs);
   if (facePresence(take, core) < ANALYSIS.minFacePresence) return unclear(drill, 'noFace', onset, window);
@@ -101,7 +110,11 @@ export function analyzeTake(take: Take, drill: Drill, model: SoftmaxModel): Take
   const frames: FrameProbs[] = take.frames.slice(window[0], window[1] + 1).flatMap((f, i) =>
     f.features ? [{ index: window[0] + i, p: classify(toVector(f.features, take.baseline), model) }] : [],
   );
+  if (model.decision?.abstain?.includes(drill.sound)) {
+    return { ...unclear(drill, 'notJudged', onset, window), keyFrameIndex: bestFrame(frames, drill.target) };
+  }
   const agg = aggregate(frames);
+  const decision: DecisionThresholds = model.decision?.bySound?.[drill.sound] ?? model.decision ?? ANALYSIS;
   const pExpected = agg[drill.target];
   const errorClasses = Object.keys(drill.errors) as ArticulationClass[];
   const worstError = errorClasses.reduce<ArticulationClass | null>((a, b) => (a === null || agg[b] > agg[a] ? b : a), null);
@@ -110,24 +123,24 @@ export function analyzeTake(take: Take, drill: Drill, model: SoftmaxModel): Take
   let status: TakeStatus;
   let errorKind: ErrorKind | undefined;
   let evidence: ArticulationClass = drill.target;
-  if (pExpected >= ANALYSIS.okMin && pExpected >= pError) {
+  if (pExpected >= decision.okMin && pExpected >= pError) {
     status = 'ok';
-  } else if (worstError && pError >= ANALYSIS.errorMin) {
+  } else if (worstError && pError >= decision.errorMin) {
     status = 'mistake';
     errorKind = drill.errors[worstError];
     evidence = worstError;
-  } else if (pExpected < ANALYSIS.notEnoughMax) {
+  } else if (pExpected < decision.notEnoughMax) {
     status = 'mistake';
     errorKind = 'notEnough';
   } else {
-    return { ...unclear(drill, 'lowConfidence', onset, window), pExpected, pError, produced: dominant(agg) };
+    return { ...unclear(drill, 'lowConfidence', onset, window), pExpected, pError, produced: dominant(agg, decision.producedMin) };
   }
 
   return {
     status,
     drillId: drill.id,
     expected: drill.target,
-    produced: dominant(agg),
+    produced: dominant(agg, decision.producedMin),
     pExpected,
     pError,
     ...(errorKind ? { errorKind } : {}),

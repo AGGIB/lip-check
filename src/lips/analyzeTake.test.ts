@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { drillById, TEST_DRILLS, type Drill } from '../drills/drills';
-import { analyzeTake } from './analyzeTake';
+import { analyzeTake, judgeAtOnset } from './analyzeTake';
 import { validateModel } from './classifier';
 import bootstrapJson from './model.bootstrap.json';
 import { detectOnset } from './onset';
@@ -104,6 +104,50 @@ describe('analyzeTake', () => {
     const r = analyze('well', word(SHAPES.round));
     expect(r.window[0]).toBeGreaterThanOrEqual(0);
     expect(r.window[1]).toBeLessThan(33);
+  });
+});
+
+describe('judgeAtOnset', () => {
+  it("uses the model's own decision thresholds when it ships them", () => {
+    const frames = makeTakeFrames(word(SHAPES.round));
+    const onset = { t: frames[10]?.t ?? 0, source: 'audio' as const };
+    const take = { frames, baseline: REST_BASELINE };
+    // Nothing is ever confident enough to pass, and any error evidence counts: a clean W becomes a mistake.
+    const strict = { ...model, decision: { okMin: 1, errorMin: 0, notEnoughMax: 0, producedMin: 0.25 } };
+    expect(judgeAtOnset(take, drill('well'), model, onset).status).toBe('ok');
+    expect(judgeAtOnset(take, drill('well'), strict, onset)).toMatchObject({ status: 'mistake', errorKind: 'wAsV' });
+  });
+
+  it("uses the thresholds for the drill's own sound when the model has them", () => {
+    const frames = makeTakeFrames(word(SHAPES.round));
+    const onset = { t: frames[10]?.t ?? 0, source: 'audio' as const };
+    const take = { frames, baseline: REST_BASELINE };
+    const lenient = { okMin: 0.3, errorMin: 0.5, notEnoughMax: 0.1, producedMin: 0.25 };
+    const strictW = { okMin: 1, errorMin: 0, notEnoughMax: 0, producedMin: 0.25 };
+    const perSound = { ...model, decision: { ...lenient, bySound: { W: strictW } } };
+    expect(judgeAtOnset(take, drill('well'), perSound, onset)).toMatchObject({ status: 'mistake', errorKind: 'wAsV' });
+    const otherSound = { ...model, decision: { ...lenient, bySound: { TH: strictW } } };
+    expect(judgeAtOnset(take, drill('well'), otherSound, onset).status).toBe('ok');
+  });
+
+  it('gives no verdict for a sound the model does not judge, but keeps the lips to compare', () => {
+    const frames = makeTakeFrames(word(SHAPES.dental));
+    const onset = { t: frames[10]?.t ?? 0, source: 'audio' as const };
+    const take = { frames, baseline: REST_BASELINE };
+    const abstaining = { ...model, decision: { okMin: 0.3, errorMin: 0.5, notEnoughMax: 0.1, producedMin: 0.25, abstain: ['TH'] } };
+    const result = judgeAtOnset(take, drill('think'), abstaining, onset);
+    expect(result).toMatchObject({ status: 'unclear', reason: 'notJudged', score: 0 });
+    expect(result.keyFrameIndex).toBeGreaterThanOrEqual(10);
+    // Other sounds are still judged.
+    expect(judgeAtOnset({ frames: makeTakeFrames(word(SHAPES.round)), baseline: REST_BASELINE }, drill('well'), abstaining, onset).status).toBe('ok');
+  });
+
+  it('judges at a given onset even when the mic heard nothing', () => {
+    const frames = makeTakeFrames(word(SHAPES.round).map((seg) => ({ ...seg, level: 0 })));
+    const onset = { t: frames[10]?.t ?? 0, source: 'audio' as const };
+    const result = judgeAtOnset({ frames, baseline: REST_BASELINE }, drill('well'), model, onset);
+    expect(result.status).toBe('ok');
+    expect(result.onset).toEqual(onset);
   });
 });
 

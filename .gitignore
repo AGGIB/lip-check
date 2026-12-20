@@ -9,3 +9,7 @@ test-results/
 eval/data/
 video/out/
 public/mediapipe/wasm/
+
+# e2e fixtures (built from GRID by tests/e2e/fixtures.setup.ts)
+tests/e2e/.fixtures/
+__pycache__/

@@ -26,6 +26,12 @@ function result(overrides: Partial<TakeResult>): TakeResult {
 }
 
 describe('describeVerdict', () => {
+  it('says plainly when a sound is not scored yet, and still teaches it', () => {
+    const verdict = describeVerdict(get('think'), result({ status: 'unclear', drillId: 'think', expected: 'dental', reason: 'notJudged', score: 0 }));
+    expect(verdict).toMatchObject({ tone: 'neutral', title: 'res.notJudged.title', titleVars: { sound: 'TH' }, body: 'res.notJudged.body', tip: 'res.th.tip' });
+    expect(rowLabel(result({ status: 'unclear', reason: 'notJudged' }))).toEqual({ key: 'final.row.notJudged', vars: {} });
+  });
+
   it('praises a clean sound and highlights the target lip shape', () => {
     expect(describeVerdict(get('well'), result({}))).toEqual({
       tone: 'good',

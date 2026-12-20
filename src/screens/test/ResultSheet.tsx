@@ -42,6 +42,8 @@ export function ResultSheet({ drill, result, take, isLast, onRetry, onNext }: Re
   const verdict = describeVerdict(drill, result);
   const frame = result.keyFrameIndex >= 0 ? take?.frames[result.keyFrameIndex] : undefined;
   const unclear = result.status === 'unclear';
+  // Another take helps when the face or the word was missed, not when the sound is not judged at all.
+  const retryFirst = unclear && result.reason !== 'notJudged';
 
   useEffect(() => titleRef.current?.focus(), [result]);
 
@@ -68,7 +70,7 @@ export function ResultSheet({ drill, result, take, isLast, onRetry, onNext }: Re
       <p className="sheet__body">{t(verdict.body)}</p>
       {verdict.tip ? <p className="sheet__tip">{t(verdict.tip)}</p> : null}
       <div className="sheet__actions">
-        {unclear ? (
+        {retryFirst ? (
           <>
             <button type="button" className="btn btn--quiet" onClick={onNext}>
               {t('res.skip')}
