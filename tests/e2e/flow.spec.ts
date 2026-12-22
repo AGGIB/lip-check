@@ -104,6 +104,20 @@ test('goes on after the phone has taken the graphics away in the middle of a tes
   expect(await sayWord(page, 'think')).not.toBe('');
 });
 
+test('fills the record button while it listens, also under a finger that stays there', async ({ page }) => {
+  await page.goto('/#/test/en');
+  const record = page.locator('.record');
+  await expect(record).toBeEnabled({ timeout: 45_000 });
+  await record.hover(); // phones keep the hover style after a tap
+  await record.click();
+  await expect(record).toHaveAttribute('aria-pressed', 'true');
+  const look = () => record.evaluate((button) => {
+    const core = button.querySelector('.record__core') as HTMLElement;
+    return { round: getComputedStyle(core).borderRadius, filled: core.getBoundingClientRect().width >= button.clientWidth };
+  });
+  await expect.poll(look, { timeout: 1_500 }).toEqual({ round: '50%', filled: true });
+});
+
 test('trains one sound in five words, shows before and after, and keeps the progress', async ({ page }) => {
   await page.goto('/#/practice/W');
   await expect(page.getByTestId('calibration-status')).toHaveText('Губы на месте', { timeout: 45_000 });

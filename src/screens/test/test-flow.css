@@ -241,21 +241,43 @@
 }
 
 .record__core {
+  display: grid;
+  place-items: center;
   width: 58px;
   height: 58px;
   border-radius: 50%;
   background: var(--course);
+  transition:
+    transform var(--dur) var(--ease-out),
+    background-color var(--dur-fast) linear;
+}
+
+/* The stop sign. It grows out of the middle when the recording starts. */
+.record__core::after {
+  content: '';
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  background: var(--night);
+  transform: scale(0);
   transition: transform var(--dur) var(--ease-out);
 }
 
-.record:hover:not(:disabled) .record__core {
-  transform: scale(1.06);
+/* Only for a mouse: phones keep the hover style after a tap. */
+@media (hover: hover) {
+  .record:hover:not(:disabled, .record--on) .record__core {
+    transform: scale(1.06);
+  }
 }
 
+/* Recording: the colour fills the ring to its edge. */
 .record--on .record__core {
-  border-radius: 12px;
   background: var(--bad-poster);
-  transform: scale(0.52);
+  transform: scale(1.24);
+}
+
+.record--on .record__core::after {
+  transform: none;
 }
 
 .record-label {
