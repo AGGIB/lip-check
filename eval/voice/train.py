@@ -5,7 +5,7 @@ Needs `pip install mlx numpy` (local, free). Input: the spectrogram shards writt
 speech spans written by eval/voice/spans.ts. Speakers are split by a hash of their id: nobody is in two parts.
 
 Usage:  python train.py DATA_DIR HEAD OUT_DIR [seed] [--final]     HEAD = onset | ending
-        --final trains on every speaker (the shipped model); without it, 80 % train / 10 % choose / 10 % test.
+        --final trains on every speaker (tried and rejected, see report.md); without it, 80 % train / 10 % choose / 10 % test.
 """
 import glob
 import json

@@ -18,7 +18,8 @@ the lips decide alone.
 | Third exam, ear and lips together | [GRID](https://zenodo.org/records/3625687) (CC BY 4.0), where the same person is heard and seen |
 
 Speakers are split by a hash of their id: 80 % train, 10 % choose the settings, 10 % are heard once for the report. The
-shipped model is then trained on everybody, so it has no unheard speaker left to measure it on.
+app uses the model trained on the 80 %, the same one the exams describe. A model trained on everybody was tried and
+rejected, see [`voice/report.md`](voice/report.md).
 
 ### Pipeline
 
@@ -49,17 +50,13 @@ for s in dev/{0..11} test/{0..11}; do node scripts/run-ts.mjs eval/voice/fetchWo
 for s in dev/{0..2} test/{0..2}; do node scripts/run-ts.mjs eval/voice/fetchWords.ts $D/es_pick.json es $D/mel $s; done
 node scripts/run-ts.mjs eval/voice/spans.ts $D/mel
 
-# a model that has not heard the exam speakers, and its exams
+# the model, and its exams
 python eval/voice/train.py $D onset $D/out && python eval/voice/train.py $D ending $D/out
-(cd eval/voice && python export.py ../data/voice/out ../data/voice/exam.json)
-node scripts/run-ts.mjs eval/voice/evaluate.ts $D $D/exam.json test
-node scripts/run-ts.mjs eval/voice/isolated.ts $D/say $D/exam.json      # macOS only
+(cd eval/voice && python export.py ../data/voice/out ../../src/voice/voiceModel.json)
+node scripts/run-ts.mjs eval/voice/evaluate.ts $D src/voice/voiceModel.json test
+node scripts/run-ts.mjs eval/voice/isolated.ts $D/say src/voice/voiceModel.json      # macOS only
 python3 -I eval/grid/fetch_grid_audio.py eval/data/grid $D/grid s1 s2 s9 s10
-node scripts/run-ts.mjs eval/voice/together.ts $D/grid $D/exam.json
-
-# the shipped model
-python eval/voice/train.py $D onset $D/out --final && python eval/voice/train.py $D ending $D/out --final
-(cd eval/voice && python export.py ../data/voice/out ../../src/voice/voiceModel.json --final)
+node scripts/run-ts.mjs eval/voice/together.ts $D/grid src/voice/voiceModel.json
 ```
 
 ### How the verdict is chosen
