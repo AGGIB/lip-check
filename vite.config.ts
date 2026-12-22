@@ -29,7 +29,8 @@ export default defineConfig({
   plugins: [react(), contentSecurityPolicy()],
   // eval.html (feature extraction for training) is served by the dev server only and never shipped.
   build: {
-    target: 'es2022',
+    // The first screen must open on any iPhone still in use; the camera test itself needs iOS 16.4 and says so.
+    target: ['es2020', 'safari15'],
     // Vite would turn the smallest font file into a data: URL, which the CSP above blocks.
     assetsInlineLimit: (file) => (file.endsWith('.woff2') ? false : undefined),
   },

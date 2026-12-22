@@ -39,6 +39,11 @@
   top: 0;
   left: 0;
   max-width: none;
+  /* Until the first tracked frame: the whole picture, mirrored. After that useLipStage sets the size and the transform. */
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: translateX(100%) scaleX(-1);
   transform-origin: 0 0;
 }
 

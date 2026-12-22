@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CameraError } from '../app/flowReducer';
+import { cameraSupport } from './cameraSupport';
 
 export type CameraStatus = 'idle' | 'asking' | 'ready' | CameraError;
 
@@ -49,9 +50,10 @@ export function useCamera(): CameraState {
   }, []);
 
   const start = useCallback(async (): Promise<CameraStatus> => {
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setStatus('unavailable');
-      return 'unavailable';
+    const missing = cameraSupport();
+    if (missing) {
+      setStatus(missing);
+      return missing;
     }
     setStatus('asking');
     visit.current += 1;

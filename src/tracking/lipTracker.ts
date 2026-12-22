@@ -1,9 +1,15 @@
-import type { FaceLandmarker } from '@mediapipe/tasks-vision';
+import { reportError } from '../app/reportError';
 import type { AudioLevelMeter } from './audioLevel';
+import type { FaceEngine } from './engineKeeper';
 import { FrameAnalyzer } from './frameAnalyzer';
 import type { TrackedFrame } from './takeRecorder';
 
 type Listener = (frame: TrackedFrame) => void;
+
+export const TRACKING = {
+  /** Bad frames in a row before the engine counts as broken. One can happen while the camera turns. */
+  maxFailures: 5,
+} as const;
 
 // Per-camera-frame callbacks where supported (Chrome, Safari, Firefox 132+); animation frames otherwise.
 const supportsVideoFrames = (v: HTMLVideoElement): boolean => typeof v.requestVideoFrameCallback === 'function';
@@ -18,12 +24,15 @@ export class LipTracker {
   private handle: number | null = null;
   private lastTimestamp = 0;
   private running = false;
+  private failures = 0;
   private latest: TrackedFrame | null = null;
 
   constructor(
     private readonly video: HTMLVideoElement,
-    private readonly landmarker: FaceLandmarker,
+    private readonly engine: FaceEngine,
     private readonly meter: AudioLevelMeter | null,
+    /** The engine is broken and the tracker has stopped. */
+    private readonly onFailure: () => void,
   ) {}
 
   get last(): TrackedFrame | null {
@@ -56,16 +65,35 @@ export class LipTracker {
   }
 
   private tick(): void {
-    const { video } = this;
-    if (video.readyState >= 2 && video.videoWidth > 0) {
-      // VIDEO mode rejects non-increasing timestamps; performance.now() can repeat within a frame.
-      const t = Math.max(performance.now(), this.lastTimestamp + 1);
-      this.lastTimestamp = t;
-      const result = this.landmarker.detectForVideo(video, t);
+    this.schedule(); // first, so that nothing below can end the loop by throwing
+    const frame = this.track();
+    if (!frame) return;
+    this.latest = frame;
+    this.listeners.forEach((listener) => listener(frame));
+  }
+
+  private track(): TrackedFrame | null {
+    const { video, engine } = this;
+    if (engine.lost()) return this.fail();
+    if (video.readyState < 2 || video.videoWidth === 0) return null;
+    // VIDEO mode rejects non-increasing timestamps; performance.now() can repeat within a frame.
+    const t = Math.max(performance.now(), this.lastTimestamp + 1);
+    this.lastTimestamp = t;
+    try {
+      const result = engine.landmarker.detectForVideo(video, t);
       const frame = this.analyzer.analyze(video, video.videoWidth, video.videoHeight, result, t, this.meter?.level() ?? 0);
-      this.latest = frame;
-      this.listeners.forEach((listener) => listener(frame));
+      this.failures = 0;
+      return frame;
+    } catch (error: unknown) {
+      reportError('tracking a frame', error);
+      this.failures += 1;
+      return this.failures >= TRACKING.maxFailures ? this.fail() : null;
     }
-    this.schedule();
+  }
+
+  private fail(): null {
+    this.stop();
+    this.onFailure();
+    return null;
   }
 }

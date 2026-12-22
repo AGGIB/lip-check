@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { hush, pickVoice, quietSince, speakWord } from './speaker';
+import { hush, onVoicesChanged, pickVoice, quietSince, speakWord } from './speaker';
 import { voicePrint } from './voicePrint';
 
 const voice = (lang: string, localService = true, isDefault = false): SpeechSynthesisVoice =>
@@ -34,6 +34,28 @@ describe('hush', () => {
     hush();
     expect(synth.cancel).toHaveBeenCalledTimes(1);
     expect(quietSince()).toBeGreaterThan(tapped);
+  });
+});
+
+describe('onVoicesChanged', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('listens where the browser tells, and stops listening', () => {
+    const synth = new EventTarget();
+    vi.stubGlobal('window', { speechSynthesis: synth });
+    const changed = vi.fn();
+    const stop = onVoicesChanged(changed);
+    synth.dispatchEvent(new Event('voiceschanged'));
+    stop();
+    synth.dispatchEvent(new Event('voiceschanged'));
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+
+  it('does without the event where the browser has none, as older Safari', () => {
+    vi.stubGlobal('window', { speechSynthesis: {} });
+    expect(() => onVoicesChanged(vi.fn())()).not.toThrow();
+    vi.stubGlobal('window', {});
+    expect(() => onVoicesChanged(vi.fn())()).not.toThrow();
   });
 });
 

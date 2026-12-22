@@ -10,7 +10,6 @@ import { CALIBRATION_STEPS, useCalibration } from './useCalibration';
 interface CalibrationPanelProps {
   readonly session: LipSession;
   readonly onCalibrated: (baseline: Baseline) => void;
-  readonly onBack: () => void;
 }
 
 const HINT: Readonly<Record<CalibrationHint, StringKey>> = {
@@ -23,36 +22,10 @@ const HINT: Readonly<Record<CalibrationHint, StringKey>> = {
 const STEPS = Array.from({ length: CALIBRATION_STEPS }, (_, i) => i);
 
 /** Learns the learner's resting lips: every later verdict is measured against them, not against an average face. */
-export function CalibrationPanel({ session, onCalibrated, onBack }: CalibrationPanelProps) {
+export function CalibrationPanel({ session, onCalibrated }: CalibrationPanelProps) {
   const { t } = useI18n();
   const { hint, step } = useCalibration(session.tracker, session.video, onCalibrated);
   const percent = useSyncExternalStore(cameraFiles.subscribe, cameraFiles.percent);
-
-  if (session.status === 'offline') {
-    return (
-      <div className="calib">
-        <p className="calib__status" role="alert">
-          {t('cal.offline')}
-        </p>
-        <button type="button" className="btn btn--primary" onClick={session.retry}>
-          {t('cal.retry')}
-        </button>
-      </div>
-    );
-  }
-
-  if (session.status === 'error') {
-    return (
-      <div className="calib">
-        <p className="calib__status" role="alert">
-          {t('cal.modelError')}
-        </p>
-        <button type="button" className="btn btn--ghost" onClick={onBack}>
-          {t('perm.back')}
-        </button>
-      </div>
-    );
-  }
 
   const loading = session.status !== 'ready';
   if (loading && percent < 100) {

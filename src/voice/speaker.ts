@@ -25,6 +25,13 @@ export function canSpeak(course: Course): boolean {
   return typeof window !== 'undefined' && 'speechSynthesis' in window && pickVoice(window.speechSynthesis.getVoices(), course) !== null;
 }
 
+/** Browsers load their voices a moment after the page. Older Safari has them but no event about it. */
+export function onVoicesChanged(listener: () => void): () => void {
+  const synth = window.speechSynthesis as Partial<SpeechSynthesis> | undefined;
+  synth?.addEventListener?.('voiceschanged', listener);
+  return () => synth?.removeEventListener?.('voiceschanged', listener);
+}
+
 /** Lets the last of the loudspeaker sound leave the room. */
 const ECHO_MS = 80;
 let quietFrom = 0;

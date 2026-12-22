@@ -1,7 +1,9 @@
 import type { CameraError } from '../../app/flowReducer';
+import { CopyLink } from '../../components/CopyLink';
 import { CameraIcon, LockIcon, MicIcon } from '../../components/icons';
 import { TopBar } from '../../components/TopBar';
 import { useI18n } from '../../i18n/I18n';
+import type { StringKey } from '../../i18n/strings';
 import { LivingLips } from '../../render/LivingLips';
 import { SPEECH_OF } from '../../render/speaking';
 import './permission.css';
@@ -9,14 +11,23 @@ import './permission.css';
 interface PermissionScreenProps {
   readonly error: CameraError | null;
   readonly busy: boolean;
+  /** What to open in a real browser when this one keeps the camera to itself. */
+  readonly link: string;
   readonly onAllow: () => void;
   readonly onBack: () => void;
 }
 
-export function PermissionScreen({ error, busy, onAllow, onBack }: PermissionScreenProps) {
+const EXPLANATION: Readonly<Record<CameraError, StringKey>> = {
+  denied: 'perm.denied',
+  unavailable: 'perm.unavailable',
+  hidden: 'perm.hidden',
+  outdated: 'perm.outdated',
+};
+
+export function PermissionScreen({ error, busy, link, onAllow, onBack }: PermissionScreenProps) {
   const { t } = useI18n();
   return (
-    <div className="perm">
+    <div className={`perm ${error ? `perm--failed perm--${error}` : ''}`}>
       <TopBar />
       <LivingLips speech={SPEECH_OF.O} line="#1c1612" size={0.42} ripples={16} gap={0.11} lineWidth={2.2} className="perm__lips" />
       <section className="perm__body" aria-labelledby="perm-title">
@@ -41,12 +52,15 @@ export function PermissionScreen({ error, busy, onAllow, onBack }: PermissionScr
       <footer className="perm__actions">
         {error ? (
           <p className="perm__error" role="alert">
-            {t(error === 'denied' ? 'perm.denied' : 'perm.unavailable')}
+            {t(EXPLANATION[error])}
           </p>
         ) : null}
-        <button type="button" className="btn btn--ink" onClick={onAllow} disabled={busy}>
-          {t(error ? 'perm.retry' : 'perm.allow')}
-        </button>
+        {error !== 'hidden' && error !== 'outdated' ? (
+          <button type="button" className="btn btn--ink" onClick={onAllow} disabled={busy}>
+            {t(error ? 'perm.retry' : 'perm.allow')}
+          </button>
+        ) : null}
+        {error === 'hidden' || error === 'denied' ? <CopyLink link={link} look={error === 'hidden' ? 'ink' : 'ghost'} /> : null}
         <button type="button" className="btn btn--quiet" onClick={onBack}>
           {t('perm.back')}
         </button>

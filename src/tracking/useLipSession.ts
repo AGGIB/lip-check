@@ -2,11 +2,14 @@ import { useCallback, useEffect, useState } from 'react';
 import { reportError } from '../app/reportError';
 import { AudioLevelMeter } from './audioLevel';
 import { CameraDownloadError } from './cameraFiles';
-import { getFaceLandmarker } from './faceLandmarker';
+import { faceEngine } from './faceLandmarker';
 import { LipTracker } from './lipTracker';
 
-/** `offline`: face tracking did not download, so trying again can help. `error`: it does not start on this phone. */
-export type SessionStatus = 'idle' | 'loading' | 'ready' | 'offline' | 'error';
+/**
+ * `offline`: face tracking did not download, so trying again can help. `broken`: it worked and then stopped, the same.
+ * `error`: it does not start on this phone.
+ */
+export type SessionStatus = 'idle' | 'loading' | 'ready' | 'offline' | 'broken' | 'error';
 
 export interface LipSession {
   readonly status: SessionStatus;
@@ -45,9 +48,17 @@ export function useLipSession(stream: MediaStream | null): LipSession {
     const boot = async (): Promise<void> => {
       try {
         await video.play();
-        const landmarker = await getFaceLandmarker();
+        const engine = await faceEngine.get();
         if (cancelled) return;
-        tracker = new LipTracker(video, landmarker, meter);
+        tracker = new LipTracker(video, engine, meter, () => {
+          if (cancelled) return;
+          if (faceEngine.replaceBroken()) {
+            retry();
+            return;
+          }
+          setRunning(null);
+          setStatus('broken');
+        });
         tracker.start();
         setRunning({ tracker, meter });
         setStatus('ready');
@@ -68,7 +79,7 @@ export function useLipSession(stream: MediaStream | null): LipSession {
       setRunning(null);
       setStatus('idle');
     };
-  }, [stream, video, attempt]);
+  }, [stream, video, attempt, retry]);
 
   return { status, tracker: running?.tracker ?? null, meter: running?.meter ?? null, video, attachVideo, retry };
 }

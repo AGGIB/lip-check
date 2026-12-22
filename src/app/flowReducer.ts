@@ -1,7 +1,8 @@
 import type { TakeResult } from '../lips/analyzeTake';
+import type { MissingSupport } from '../tracking/cameraSupport';
 
 export type FlowPhase = 'permission' | 'calibrating' | 'word' | 'result' | 'final';
-export type CameraError = 'denied' | 'unavailable';
+export type CameraError = 'denied' | 'unavailable' | MissingSupport;
 
 export interface FlowState {
   readonly phase: FlowPhase;

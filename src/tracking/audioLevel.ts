@@ -24,18 +24,25 @@ export class AudioLevelMeter {
     this.bins = new Uint8Array(analyser.frequencyBinCount);
   }
 
-  /** Returns null when the stream has no audio track (mic denied or absent) — the app then uses the lips alone. */
+  /** Returns null when the stream has no audio track (mic denied or absent) or cannot be read: the app then uses the lips alone. */
   static fromStream(stream: MediaStream): AudioLevelMeter | null {
     if (stream.getAudioTracks().length === 0) return null;
-    const context = new AudioContext();
-    const analyser = context.createAnalyser();
-    analyser.fftSize = 1024;
-    analyser.smoothingTimeConstant = 0.6;
-    const source = context.createMediaStreamSource(stream);
-    source.connect(analyser);
-    const meter = new AudioLevelMeter(context, source, analyser);
-    void meter.tap();
-    return meter;
+    let context: AudioContext | null = null;
+    try {
+      context = new AudioContext();
+      const analyser = context.createAnalyser();
+      analyser.fftSize = 1024;
+      analyser.smoothingTimeConstant = 0.6;
+      const source = context.createMediaStreamSource(stream);
+      source.connect(analyser);
+      const meter = new AudioLevelMeter(context, source, analyser);
+      void meter.tap();
+      return meter;
+    } catch (error: unknown) {
+      reportError('opening the microphone', error);
+      void context?.close();
+      return null;
+    }
   }
 
   /** Starts keeping samples. Where audio worklets are missing the verdict falls back to the lips. */

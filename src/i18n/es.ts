@@ -27,8 +27,10 @@ export const es: Readonly<Record<StringKey, string>> = {
   'perm.mic': 'El micrófono oye qué sonido ha salido.',
   'perm.privacy': 'Todo se calcula en tu dispositivo. Tu vídeo y tu voz se quedan ahí.',
   'perm.allow': 'Encender la cámara',
-  'perm.denied': 'El navegador ha bloqueado la cámara. Permítela en los ajustes del sitio y toca «Reintentar».',
+  'perm.denied': 'El navegador ha bloqueado la cámara. Permítela en los ajustes del sitio y toca «Reintentar». ¿Sigue bloqueada? Copia el enlace y ábrelo en Safari o Chrome.',
   'perm.unavailable': 'No hay cámara o la usa otra app. Cierra esa app y vuelve a intentarlo.',
+  'perm.hidden': 'El enlace está abierto dentro de otra app y esa app bloquea la cámara. Copia el enlace y ábrelo en Safari o Chrome.',
+  'perm.outdated': 'Para leer los labios hace falta un sistema más nuevo. En iPhone, iOS 16.4 o posterior. Se actualiza en Ajustes.',
   'perm.retry': 'Reintentar',
   'perm.back': 'Atrás',
 
@@ -41,6 +43,7 @@ export const es: Readonly<Record<StringKey, string>> = {
   'cal.offline': 'Revisa tu conexión',
   'cal.retry': 'Reintentar',
   'cal.modelError': 'El reconocimiento facial no funciona en este dispositivo. Prueba con la última versión de Chrome o Safari.',
+  'cal.broken': 'El seguimiento de los labios se ha parado. Toca «Reintentar», tus respuestas están a salvo.',
 
   'word.progress': 'Palabra {i} de {n}',
   'word.hint.W': 'Labios en un anillo pequeño. Los dientes no tocan el labio.',

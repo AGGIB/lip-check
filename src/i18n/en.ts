@@ -27,8 +27,10 @@ export const en: Readonly<Record<StringKey, string>> = {
   'perm.mic': 'The mic hears which sound came out.',
   'perm.privacy': 'Everything runs on your device. Your video and voice stay there.',
   'perm.allow': 'Turn on camera',
-  'perm.denied': 'The browser blocked the camera. Allow it in site settings, then tap “Try again”.',
+  'perm.denied': 'The browser blocked the camera. Allow it in site settings, then tap “Try again”. Still blocked? Copy the link and open it in Safari or Chrome.',
   'perm.unavailable': 'No camera found, or another app is using it. Close that app and try again.',
+  'perm.hidden': 'The link is open inside another app, and that app blocks the camera. Copy the link and open it in Safari or Chrome.',
+  'perm.outdated': 'Reading lips needs a newer system. On iPhone that means iOS 16.4 or later. You can update it in Settings.',
   'perm.retry': 'Try again',
   'perm.back': 'Back',
 
@@ -41,6 +43,7 @@ export const en: Readonly<Record<StringKey, string>> = {
   'cal.offline': 'Check your internet',
   'cal.retry': 'Try again',
   'cal.modelError': 'Face tracking could not start on this device. Try the latest Chrome or Safari.',
+  'cal.broken': 'Lip tracking stopped. Tap “Try again”, your answers are safe.',
 
   'word.progress': 'Word {i} of {n}',
   'word.hint.W': 'Lips in a small ring. Teeth stay away from the lip.',

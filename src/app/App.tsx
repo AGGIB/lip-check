@@ -6,6 +6,8 @@ import type { Challenge } from '../share/challenge';
 import { SOUND_SPEC, type Course, type Sound } from '../drills/drills';
 import { useProgress } from '../progress/useProgress';
 import { cameraFiles } from '../tracking/cameraFiles';
+import { cameraSupport } from '../tracking/cameraSupport';
+import { gpuWarmUp } from '../tracking/gpuWarmUp';
 import { loadVoiceModel } from '../voice/model';
 import { ErrorBoundary } from './ErrorBoundary';
 import { reportError } from './reportError';
@@ -22,9 +24,9 @@ const savesTraffic = (): boolean => (navigator as { connection?: { saveData?: bo
 async function warmUp(): Promise<void> {
   try {
     await loadTestFlow();
-    if (savesTraffic()) return;
+    if (savesTraffic() || cameraSupport()) return;
     await loadVoiceModel();
-    await cameraFiles.load();
+    await gpuWarmUp.start(await cameraFiles.load());
   } catch (error: unknown) {
     reportError('loading the camera test early', error); // the test tries again when it opens
   }

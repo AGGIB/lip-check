@@ -70,6 +70,40 @@ test('hears the difference between W and V, reports it and sends a challenge a f
   expect(errors, 'errors thrown on the page').toEqual([]);
 });
 
+test('goes on after the phone has taken the graphics away in the middle of a test', async ({ page }) => {
+  await page.addInitScript(() => {
+    const contexts: WebGL2RenderingContext[] = [];
+    Object.assign(window, { contexts });
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, options?: unknown) {
+      const context = Reflect.apply(original, this, [kind, options]) as RenderingContext | null;
+      if (kind === 'webgl2' && context) contexts.push(context as WebGL2RenderingContext);
+      return context;
+    } as typeof original;
+  });
+  await page.goto('/#/test/en');
+  await expect(page.getByTestId('calibration-status')).toHaveText('Губы на месте', { timeout: 45_000 });
+  await expect(page.locator('.record')).toBeEnabled();
+  const takeGraphics = () => page.evaluate(() => {
+    const { contexts } = window as unknown as { contexts: WebGL2RenderingContext[] };
+    const alive = contexts.filter((context) => !context.isContextLost());
+    alive.forEach((context) => context.getExtension('WEBGL_lose_context')?.loseContext());
+    return alive.length;
+  });
+  expect(await takeGraphics(), 'the graphics were in use').toBeGreaterThan(0);
+  await expect(page.locator('.record'), 'starting again').toBeDisabled();
+  expect(await sayWord(page, 'well')).toBe('Звучит чисто');
+
+  // A phone that keeps taking them: the learner is told and can start again, on the same word.
+  const trouble = page.getByRole('alert');
+  await expect(async () => {
+    await takeGraphics();
+    await expect(trouble).toContainText('Распознавание губ остановилось', { timeout: 1_000 });
+  }).toPass({ timeout: 40_000 });
+  await page.getByRole('button', { name: 'Повторить' }).click();
+  expect(await sayWord(page, 'think')).not.toBe('');
+});
+
 test('trains one sound in five words, shows before and after, and keeps the progress', async ({ page }) => {
   await page.goto('/#/practice/W');
   await expect(page.getByTestId('calibration-status')).toHaveText('Губы на месте', { timeout: 45_000 });

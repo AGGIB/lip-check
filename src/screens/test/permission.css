@@ -11,7 +11,7 @@
 .perm__lips {
   flex: 1 1 120px;
   width: 100%;
-  min-height: 0;
+  min-height: 56px; /* more than it is pulled up, or the title would climb onto the bar */
   margin-top: -48px;
   mask-image: linear-gradient(to bottom, #000 80%, transparent);
 }
@@ -63,4 +63,16 @@
   font-weight: 600;
   line-height: 1.4;
   background: var(--paper);
+}
+
+/* On a small phone the way out matters more than why the camera is needed. */
+@media (max-height: 640px) {
+  .perm--failed .perm__list,
+  .perm--denied .perm__lips {
+    display: none;
+  }
+
+  .perm--denied .perm__actions {
+    margin-top: auto;
+  }
 }

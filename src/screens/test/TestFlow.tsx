@@ -7,12 +7,14 @@ import { judgeWord } from '../../judge/judgeWord';
 import { LIP_MODEL } from '../../lips/model';
 import type { Baseline } from '../../lips/types';
 import type { Progress } from '../../progress/progress';
-import type { Challenge } from '../../share/challenge';
+import { challengeUrl, type Challenge } from '../../share/challenge';
 import { cameraAlreadyAllowed } from '../../tracking/cameraAlreadyAllowed';
 import { pruneTake, releaseTake, type RecordedTake } from '../../tracking/takeRecorder';
+import { cameraSupport } from '../../tracking/cameraSupport';
 import { useCamera } from '../../tracking/useCamera';
 import { useLipSession } from '../../tracking/useLipSession';
 import { useTakeRecorder } from '../../tracking/useTakeRecorder';
+import { useWakeCamera } from '../../tracking/useWakeCamera';
 import { loadVoiceModel } from '../../voice/model';
 import type { SoundModel } from '../../voice/soundModel';
 import { hush } from '../../voice/speaker';
@@ -22,6 +24,7 @@ import { CalibrationPanel } from './CalibrationPanel';
 import { CameraStage } from './CameraStage';
 import { PermissionScreen } from './PermissionScreen';
 import { ResultSheet } from './ResultSheet';
+import { inTrouble, SessionTrouble } from './SessionTrouble';
 import { useTakeStore } from './useTakeStore';
 import { soundScores } from './verdict';
 import { WordPanel } from './WordPanel';
@@ -60,19 +63,22 @@ export function TestFlow({ course, practice, challenge, progress, onScores, onPr
   const takes = useTakeStore();
   const [baseline, setBaseline] = useState<Baseline | null>(null);
   const [asked, setAsked] = useState(false);
+  /** Said right away, not after a tap that cannot work. */
+  const [missing] = useState(() => cameraSupport());
   const voice = useRef<SoundModel | null>(null);
   const alive = useRef(false);
   const [before, setBefore] = useState(practice ? (progress.sounds[practice]?.last ?? null) : null);
   const inCamera = CAMERA_PHASES.has(flow.phase);
   const drill = drillAt(drills, flow.wordIndex);
   const { start: startCamera, stop: stopCamera } = camera;
+  useWakeCamera(camera.stream, stopCamera, session);
 
   const allowCamera = async (): Promise<void> => {
     const status = await startCamera();
     if (status === 'ready') {
       analytics.track('camera_granted');
       dispatch({ type: 'CAMERA_READY' });
-    } else if (status === 'denied' || status === 'unavailable') {
+    } else if (status !== 'idle' && status !== 'asking') {
       analytics.track('camera_denied', { reason: status });
       dispatch({ type: 'CAMERA_FAILED', error: status });
     }
@@ -82,6 +88,10 @@ export function TestFlow({ course, practice, challenge, progress, onScores, onPr
   useEffect(() => {
     let cancelled = false;
     alive.current = true;
+    if (missing) {
+      setAsked(true);
+      return undefined;
+    }
     void loadVoiceModel().then((model) => (voice.current = model));
     void cameraAlreadyAllowed().then((allowed) => {
       if (cancelled) return;
@@ -143,12 +153,13 @@ export function TestFlow({ course, practice, challenge, progress, onScores, onPr
 
   const snapshot = useMemo(() => (flow.phase === 'final' ? takes.snapshot() : null), [flow.phase, takes]);
 
-  const cameraError: CameraError | null = camera.status === 'denied' || camera.status === 'unavailable' ? camera.status : null;
+  const cameraError: CameraError | null = camera.status === 'idle' || camera.status === 'asking' || camera.status === 'ready' ? null : camera.status;
   if (!asked) return <div className="stage" aria-busy="true" />;
   if (flow.phase === 'permission' || (inCamera && cameraError)) {
     return (
       <PermissionScreen
-        error={flow.cameraError ?? cameraError}
+        error={flow.cameraError ?? cameraError ?? missing}
+        link={challenge ? challengeUrl(window.location.href, challenge) : window.location.href}
         busy={camera.status === 'asking'}
         onAllow={() => void allowCamera()}
         onBack={onExit}
@@ -187,8 +198,10 @@ export function TestFlow({ course, practice, challenge, progress, onScores, onPr
         ) : null
       }
     >
-      {flow.phase === 'calibrating' ? (
-        <CalibrationPanel session={session} onCalibrated={calibrated} onBack={onExit} />
+      {inTrouble(session) ? (
+        <SessionTrouble session={session} onBack={onExit} />
+      ) : flow.phase === 'calibrating' ? (
+        <CalibrationPanel session={session} onCalibrated={calibrated} />
       ) : (
         <WordPanel
           drill={drill}

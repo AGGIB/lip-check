@@ -67,7 +67,7 @@ test('waits for the test itself when the learner is saving traffic', async ({ pa
   await page.getByRole('button', START).click();
   await page.getByRole('button', { name: 'Включить камеру' }).click();
   await expect(page.getByRole('progressbar')).toBeVisible();
-  expect(model.asked()).toBe(1);
+  await expect.poll(model.asked).toBe(1); // the bar is there a moment before the request
 });
 
 test('tries again when the early download was cut off', async ({ page }) => {
