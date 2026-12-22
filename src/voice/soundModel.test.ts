@@ -1,25 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { MEL } from './logMel';
-import { decodeWeights, encodeWeights, hear, soundWindow, validateSoundModel, WINDOW, type SoundModel } from './soundModel';
+import { decodeWeights, encodeWeights, hear, soundWindow, validateSoundModel, WINDOW } from './soundModel';
+import { constantModel } from './testing/constantModel';
 
 const flat = (frames: number, db: number) => ({ frames, data: new Float32Array(frames * MEL.bands).fill(db) });
-
-/** All-zero network except the output bias, so its answer is known in advance. */
-function biasedModel(bias: readonly number[]): SoundModel {
-  const zeros = (n: number): string => encodeWeights(new Float32Array(n));
-  const head = {
-    classes: ['A', 'B'],
-    lead: 8,
-    widths: [16, 32, 48],
-    hidden: 64,
-    c1w: zeros(16 * 9), c1b: zeros(16),
-    c2w: zeros(32 * 9 * 16), c2b: zeros(32),
-    c3w: zeros(48 * 9 * 32), c3b: zeros(48),
-    d1w: zeros(960 * 64), d1b: zeros(64),
-    d2w: zeros(64 * 2), d2b: encodeWeights(Float32Array.from(bias)),
-  };
-  return validateSoundModel({ version: 1, source: 'test', heads: { onset: head, ending: head } });
-}
 
 describe('weights codec', () => {
   it('survives a round trip within one quantisation step', () => {
@@ -58,7 +42,7 @@ describe('soundWindow', () => {
 
 describe('hear', () => {
   it('returns one probability per class, summing to 1, driven by the network output', () => {
-    const p = hear(flat(80, -20), { start: 20, end: 50 }, 'onset', biasedModel([0, Math.log(3)]));
+    const p = hear(flat(80, -20), { start: 20, end: 50 }, 'onset', constantModel({ A: 0.25, B: 0.75 }));
     expect(p.A).toBeCloseTo(0.25, 2);
     expect(p.B).toBeCloseTo(0.75, 2);
   });
@@ -66,13 +50,17 @@ describe('hear', () => {
 
 describe('validateSoundModel', () => {
   it('refuses a file that is not a model', () => {
-    expect(() => validateSoundModel({ version: 1 })).toThrow();
+    expect(() => validateSoundModel({ version: 2 })).toThrow();
     expect(() => validateSoundModel(null)).toThrow();
+  });
+
+  it('refuses the older kind of network', () => {
+    expect(() => validateSoundModel({ version: 1, source: 'test', heads: {} })).toThrow(/unsupported/);
   });
 
   it('refuses layer sizes that do not fit the weights', () => {
     const head = { classes: ['A', 'B'], lead: 8, hidden: 64, c1w: encodeWeights(new Float32Array(9)), c1b: encodeWeights(new Float32Array(1)) };
-    const file = (widths: unknown) => ({ version: 1, source: 'test', heads: { onset: { ...head, widths }, ending: { ...head, widths } } });
+    const file = (widths: unknown) => ({ version: 2, source: 'test', heads: { onset: { ...head, widths }, ending: { ...head, widths } } });
     expect(() => validateSoundModel(file([1, 0, 1]))).toThrow(/bad layer sizes/);
     expect(() => validateSoundModel(file(undefined))).toThrow(/bad layer sizes/);
     expect(() => validateSoundModel(file([2, 1, 1]))).toThrow(/expected 18 weights/);

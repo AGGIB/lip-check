@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Packs the trained sound classifiers into the JSON the app loads (int8 weights, see src/voice/soundModel.ts).
 
-Usage: python export.py TRAIN_OUT_DIR OUT.json [--final]     (--final packs the models trained on every speaker)
+Usage: python export.py TRAIN_OUT_DIR OUT.json
 """
 import base64
 import json
@@ -9,7 +9,11 @@ import sys
 
 import numpy as np
 
-from train import CLASSES, LEAD
+from clips import CLASSES
+from train import LEAD
+
+CONVS = 9
+LAYERS = tuple(f"c{i + 1}" for i in range(CONVS)) + ("d1", "d2")
 
 
 def pack(w: np.ndarray) -> str:
@@ -20,18 +24,19 @@ def pack(w: np.ndarray) -> str:
 
 def head(path: str, name: str) -> dict:
     data = np.load(path)
-    layers = {f"{layer}{short}": pack(data[f"{layer}.{full}"]) for layer in ("c1", "c2", "c3", "d1", "d2") for short, full in (("w", "weight"), ("b", "bias"))}
-    widths = [len(data[f"c{i}.bias"]) for i in (1, 2, 3)]
+    layers = {f"{layer}{short}": pack(data[f"{layer}.{full}"]) for layer in LAYERS for short, full in (("w", "weight"), ("b", "bias"))}
+    widths = [len(data[f"c{i}.bias"]) for i in (1, 4, 7)]
     return {"classes": CLASSES[name], "lead": LEAD[name], "widths": widths, "hidden": len(data["d1.bias"]), **layers}
 
 
 def main() -> None:
-    out_dir, out = sys.argv[1:3]
-    suffix = "-final" if "--final" in sys.argv else ""
+    if len(sys.argv) != 3:
+        sys.exit(__doc__)
+    out_dir, out = sys.argv[1:]
     model = {
-        "version": 1,
+        "version": 2,
         "source": "Multilingual Spoken Words Corpus (MLCommons, CC BY 4.0), eval/voice/train.py",
-        "heads": {name: head(f"{out_dir}/{name}{suffix}.npz", name) for name in CLASSES},
+        "heads": {name: head(f"{out_dir}/{name}.npz", name) for name in CLASSES},
     }
     with open(out, "w") as f:
         json.dump(model, f)

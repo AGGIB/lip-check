@@ -12,6 +12,7 @@ import { decide, DEFAULT_TUNING, mistakesOf, SOUND_RULES, type Decision, type Tu
 import { logMel } from '../../src/voice/logMel';
 import { hear, validateSoundModel, type SoundModel, type SoundProbabilities } from '../../src/voice/soundModel';
 import { findSpeech } from '../../src/voice/speechSpan';
+import { summary } from './metrics';
 
 const run = promisify(execFile);
 const RATE = 16000;
@@ -50,12 +51,23 @@ function clips(): readonly Clip[] {
 
 const fileOf = (dir: string, c: Clip): string => `${dir}/${c.voice.replace(/[^\p{L}]+/gu, '_')}-${c.text}.wav`;
 
+/** say can exit successfully with a WAV header and zero samples when speech synthesis is unavailable. */
+export function wavData(bytes: Buffer): Buffer | null {
+  const at = bytes.indexOf('data');
+  if (at < 0 || at + 8 > bytes.length) return null;
+  const size = bytes.readUInt32LE(at + 4);
+  if (size < 2 || size % 2 !== 0 || at + 8 + size > bytes.length) return null;
+  return bytes.subarray(at + 8, at + 8 + size);
+}
+
 async function speakMissing(dir: string, all: readonly Clip[]): Promise<void> {
   mkdirSync(dir, { recursive: true });
-  const missing = [...new Map(all.map((c) => [fileOf(dir, c), c])).entries()].filter(([file]) => !existsSync(file));
+  const missing = [...new Map(all.map((c) => [fileOf(dir, c), c])).entries()]
+    .filter(([file]) => !existsSync(file) || !wavData(readFileSync(file)));
   const worker = async (): Promise<void> => {
     for (let next = missing.pop(); next; next = missing.pop()) {
       await run('say', ['-v', next[1].voice, '-o', next[0], `--data-format=LEI16@${RATE}`, next[1].text]);
+      if (!wavData(readFileSync(next[0]))) throw new Error(`say produced no usable audio: ${next[0]}`);
     }
   };
   await Promise.all(Array.from({ length: PARALLEL }, worker));
@@ -63,12 +75,12 @@ async function speakMissing(dir: string, all: readonly Clip[]): Promise<void> {
 
 /** 16-bit mono WAV, with half a second of near-silence around the word as on a phone. */
 function readWav(path: string): Float32Array {
-  const bytes = readFileSync(path);
-  const at = bytes.indexOf('data') + 8;
-  const samples = Math.floor((bytes.length - at) / 2);
+  const bytes = wavData(readFileSync(path));
+  if (!bytes) throw new Error(`Invalid test recording: ${path}`);
+  const samples = bytes.length / 2;
   const pad = RATE / 2;
   const out = Float32Array.from({ length: samples + 2 * pad }, (_, i) => 0.0005 * Math.sin(i * 12.9898 + (i % 7)));
-  for (let i = 0; i < samples; i += 1) out[pad + i]! += bytes.readInt16LE(at + 2 * i) / 32768;
+  for (let i = 0; i < samples; i += 1) out[pad + i]! += bytes.readInt16LE(2 * i) / 32768;
   return out;
 }
 
@@ -81,10 +93,11 @@ export interface HeardClip {
 export async function listenIsolated(dir: string, model: SoundModel): Promise<readonly HeardClip[]> {
   const all = clips();
   await speakMissing(dir, all);
-  return all.flatMap((c) => {
+  return all.map((c) => {
     const mel = logMel(readWav(fileOf(dir, c)));
     const span = findSpeech(mel);
-    return span ? [{ drill: c.drill, mistake: c.mistake, heard: hear(mel, span, SOUND_RULES[c.drill.sound].head, model) }] : [];
+    const heard = span ? hear(mel, span, SOUND_RULES[c.drill.sound].head, model) : {};
+    return { drill: c.drill, mistake: c.mistake, heard };
   });
 }
 
@@ -106,5 +119,9 @@ export function table(all: readonly HeardClip[], tuning: Tuning): string {
 export async function main([dir, modelPath]: string[]): Promise<void> {
   if (!dir || !modelPath) throw new Error('usage: WAV_DIR MODEL.json');
   const model = validateSoundModel(JSON.parse(readFileSync(modelPath, 'utf8')));
-  console.log(table(await listenIsolated(dir, model), DEFAULT_TUNING));
+  const all = await listenIsolated(dir, model);
+  console.log(summary(all.map(({ drill, mistake, heard }) => ({
+    sound: drill.sound, expected: mistake ?? 'ok', decision: decide(drill, heard, null),
+  }))));
+  console.log(table(all, DEFAULT_TUNING));
 }

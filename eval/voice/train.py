@@ -1,195 +1,229 @@
 #!/usr/bin/env python3
 """Trains the on-device sound classifiers: which consonant a word starts with, and which vowel it ends with.
 
-Needs `pip install mlx numpy` (local, free). Input: the spectrogram shards written by eval/voice/fetchWords.ts plus the
-speech spans written by eval/voice/spans.ts. Speakers are split by a hash of their id: nobody is in two parts.
+Needs `pip install mlx numpy` (local, free). Input: the spectrograms and speech spans written by fetchWords.ts and
+spans.ts. Speakers are split by a hash of their id: 80 % train, 10 % choose, 10 % test. A fifth of the word
+families is not trained on either (clips.py), to see how the network does on words it does not know. The test speakers
+are never looked at here.
 
-Usage:  python train.py DATA_DIR HEAD OUT_DIR [seed] [--final]     HEAD = onset | ending
-        --final trains on every speaker (tried and rejected, see report.md); without it, 80 % train / 10 % choose / 10 % test.
+Usage:  python train.py DATA_DIR HEAD OUT_DIR [--steps N] [--seed N]     HEAD = onset | ending
 """
-import glob
-import json
+import argparse
 import os
-import sys
-import zlib
+import queue
+import threading
+import time
+from collections import Counter
+from functools import partial
 
 import mlx.core as mx
 import mlx.nn as nn
 import mlx.optimizers as optim
 import numpy as np
+from mlx.utils import tree_flatten
 
-BANDS, FRAMES = 32, 40
-CLASSES = {
-    # SB is the Spanish b/v of running speech: the lips only come close, so it sounds nothing like an English B.
-    "onset": ["W", "V", "TH", "S", "F", "T", "B", "SB", "HX", "VOW", "OTHER"],
-    "ending": ["O", "A", "E", "OTHER"],
-}
-FIELD = {"onset": 4, "ending": 5}
-#: Rows of context before the anchor (the first row of speech, or the last one for endings).
-LEAD = {"onset": 8, "ending": 32}
-#: Ten kinds of start need longer than four kinds of ending.
-STEPS, BATCH = {"onset": 6000, "ending": 3000}, 256
+from augment import FRAMES, LOWEST, SPARE, augment, to_units
+from clips import CLASSES, CLIP_ROWS, WORDS_FOR, Clips, load
+from pick_more import DRILL_WORDS
+
+#: Rows of context before the anchor (the first row of speech, or the row after the last one for endings).
+LEAD = {"onset": 8, "ending": 56}
+#: Channels of the three stages and the size of the hidden layer.
+WIDTHS = {"onset": (32, 64, 96), "ending": (24, 48, 72)}
+HIDDEN = {"onset": 128, "ending": 96}
+STEPS = {"onset": 20000, "ending": 6000}
+#: How often each class is drawn. The sounds that are hard to tell apart come more often.
+SHARE = {"onset": (1, 1.4, 1.5, 1.1, 1.3, 1.1, 1.1, 1, 1, 1, 1.5), "ending": (1.2, 1.2, 0.8, 1)}
+#: How far the detected edge of the word may be off, in rows.
+EDGE_ERROR = {"onset": (-3, 5), "ending": (-5, 4)}
+BATCH, LEARNING_RATE, WARM_UP, WEIGHT_DECAY, DROPOUT, SMOOTHING = 192, 2e-3, 300, 0.03, 0.15, 0.02
+#: Weight of the second task, naming the word. Only words said by enough people take part.
+WORD_TASK, WORD_MIN_CLIPS = 0.3, 20
+#: Share of words that go on as somebody else's word after this many rows.
+SPLICED, SPLICE_AFTER = 0.15, (12, 30)
+#: The words of the drills and their look-alikes come this much more often than other words.
+DRILL_WEIGHT = 3
+#: The final weights are an average over the last part of training.
+AVERAGE_FROM, AVERAGE_EVERY, AVERAGE_KEEP = 0.6, 100, 0.8
+READERS, READY_BATCHES = 4, 12
 #: MLX keeps freed buffers for reuse without a limit, which can push a 16 GB laptop into swap.
-CACHE_BYTES = 256 << 20
-#: Channels of the three convolutions and the size of the hidden layer.
-WIDTHS, HIDDEN = (24, 48, 72), 96
-
-
-def load(data_dir: str, head: str):
-    xs, ys, speakers, words, all_spans, langs = [], [], [], [], [], []
-    for lang in ("en", "es"):
-        pick = json.load(open(f"{data_dir}/{lang}_pick.json"))
-        for path in sorted(glob.glob(f"{data_dir}/mel/{lang}-*.u8")):
-            if not os.path.exists(path[:-3] + ".spans.json"):
-                sys.exit(f"{path} has no speech spans: run eval/voice/spans.ts first")
-            keys = json.load(open(path[:-3] + ".json"))
-            spans = json.load(open(path[:-3] + ".spans.json"))
-            mel = np.fromfile(path, np.uint8).reshape(len(keys), 100, BANDS)
-            for i, (key, span) in enumerate(zip(keys, spans)):
-                label = pick[key][FIELD[head]]
-                if head == "onset" and lang == "es" and label == "B":
-                    label = "SB"
-                if span is None or label not in CLASSES[head]:
-                    continue
-                xs.append(mel[i]); ys.append(CLASSES[head].index(label)); speakers.append(pick[key][1])
-                words.append(pick[key][0]); langs.append(lang)
-                all_spans.append(span)
-    return np.stack(xs), np.array(ys), np.array(speakers), np.array(words), np.array(all_spans), np.array(langs)
-
-
-def window(mel: np.ndarray, anchors: np.ndarray, head: str) -> np.ndarray:
-    """dB rows around the anchor; rows outside the clip are silence."""
-    rows = anchors[:, None] - LEAD[head] + np.arange(FRAMES)[None]
-    inside = (rows >= 0) & (rows < 100)
-    out = mel[np.arange(len(mel))[:, None], np.clip(rows, 0, 99)].astype(np.float32) / 2 - 90
-    out[~inside] = -90
-    return out
-
-
-def normalise(db: np.ndarray, peak: np.ndarray) -> np.ndarray:
-    """Relative to the word's loudest level: the model hears shape, not how close the phone is."""
-    return np.clip((db - peak[:, None, None]) / 20 + 1.5, -1.5, 2.0)
-
-
-def peak_level(mel: np.ndarray, spans: np.ndarray) -> np.ndarray:
-    """Same as `wordPeak` in src/voice/soundModel.ts: the 95th percentile of the word's own rows."""
-    def one(m, a, b):
-        v = np.sort(m[a:b].ravel())
-        return v[int(0.95 * (len(v) - 1))] / 2 - 90
-    return np.array([one(m, a, b) for m, (a, b) in zip(mel, spans)], np.float32)
-
-
-def augment(mel, anchors, peaks, head, rng):
-    """What a phone does to a studio-clean word: room noise, microphone colour, a slightly misplaced edge."""
-    n = len(mel)
-    jitter = rng.integers(-3, 6, n) if head == "onset" else rng.integers(-6, 5, n)
-    db = window(mel, anchors + jitter, head)
-    tilt = rng.normal(0, 4, (n, 1, 1)) * np.linspace(-1, 1, BANDS)[None, None]
-    knots = rng.normal(0, 2.5, (n, 6))
-    colour = np.stack([np.interp(np.linspace(0, 5, BANDS), np.arange(6), k) for k in knots])[:, None]
-    db = db + tilt + colour
-    snr = rng.uniform(8, 55, (n, 1, 1))
-    noise = peaks[:, None, None] - snr + np.linspace(6, -8, BANDS)[None, None] * rng.uniform(0, 1.5, (n, 1, 1)) + rng.normal(0, 3.5, db.shape)
-    db = 10 * np.log10(10 ** (db / 10) + 10 ** (noise / 10))
-    # A formant shift of up to one band stands in for longer and shorter vocal tracts.
-    shift = rng.integers(-1, 2, n)
-    db = np.stack([np.roll(d, s, axis=1) for d, s in zip(db, shift)])
-    x = normalise(db, peaks + rng.normal(0, 2, n))
-    # Hide a random strip of time or frequency so no single cue is enough.
-    for i in np.flatnonzero(rng.random(n) < 0.5):
-        a, w = rng.integers(0, BANDS), rng.integers(1, 6)
-        x[i, :, a : a + w] = x[i].mean()
-    return x
+CACHE_BYTES = 512 << 20
 
 
 class Net(nn.Module):
-    def __init__(self, classes: int):
+    """Three stages of three convolutions, see src/voice/network.ts. The word head exists only in training."""
+
+    def __init__(self, head: str, words: int):
         super().__init__()
-        self.c1 = nn.Conv2d(1, WIDTHS[0], 3, padding=1)
-        self.c2 = nn.Conv2d(WIDTHS[0], WIDTHS[1], 3, padding=1)
-        self.c3 = nn.Conv2d(WIDTHS[1], WIDTHS[2], 3, padding=1)
-        self.n1, self.n2, self.n3 = (nn.BatchNorm(w) for w in WIDTHS)
-        self.d1 = nn.Linear(5 * 4 * WIDTHS[2], HIDDEN)
-        self.d2 = nn.Linear(HIDDEN, classes)
-        self.drop = nn.Dropout(0.3)
+        widths, hidden = WIDTHS[head], HIDDEN[head]
+        sizes = [(a if i == 0 else b, b, 2 if i == 0 else 1) for a, b in zip((1, *widths), widths) for i in range(3)]
+        self.convs = [nn.Conv2d(a, b, 3, stride=stride, padding=1, bias=False) for a, b, stride in sizes]
+        self.norms = [nn.BatchNorm(b) for _, b, _ in sizes]
+        self.d1 = nn.Linear(16 * widths[-1], hidden)
+        self.d2 = nn.Linear(hidden, len(CLASSES[head]))
+        self.words = nn.Linear(hidden, words)
+        self.drop = nn.Dropout(DROPOUT)
 
-    def __call__(self, x):
-        pool = nn.MaxPool2d(2, 2)
-        x = x[..., None]
-        for c, n in ((self.c1, self.n1), (self.c2, self.n2), (self.c3, self.n3)):
-            x = pool(nn.relu(n(c(x))))
-        x = self.drop(x.reshape(x.shape[0], -1))
-        return self.d2(self.drop(nn.relu(self.d1(x))))
-
-    def folded(self) -> dict[str, np.ndarray]:
-        """Weights with the batch normalisation multiplied into the convolutions: the phone runs plain layers."""
-        out = {}
-        for i, (c, n) in enumerate(((self.c1, self.n1), (self.c2, self.n2), (self.c3, self.n3)), 1):
-            gain = np.array(n.weight) / np.sqrt(np.array(n.running_var) + n.eps)
-            out[f"c{i}.weight"] = np.array(c.weight) * gain[:, None, None, None]
-            out[f"c{i}.bias"] = (np.array(c.bias) - np.array(n.running_mean)) * gain + np.array(n.bias)
-        for name, layer in (("d1", self.d1), ("d2", self.d2)):
-            out[f"{name}.weight"], out[f"{name}.bias"] = np.array(layer.weight), np.array(layer.bias)
-        return out
+    def __call__(self, x: mx.array) -> tuple[mx.array, mx.array]:
+        x = halved = x[..., None]
+        for i, (conv, norm) in enumerate(zip(self.convs, self.norms)):
+            y = norm(conv(x))
+            x = nn.relu(y + halved if i % 3 == 2 else y)
+            halved = x if i % 3 == 0 else halved
+        n, rows, bands, channels = x.shape
+        x = x.reshape(n, rows // 2, 2, bands, channels).mean(2).reshape(n, -1)
+        x = self.drop(nn.relu(self.d1(self.drop(x))))
+        return self.d2(x), self.words(x)
 
 
-def predict(model, x):
-    model.eval()
-    out = [np.array(mx.softmax(model(mx.array(x[i : i + 2048])), axis=1)) for i in range(0, len(x), 2048)]
-    model.train()
+def folded(weights: dict[str, np.ndarray], eps: float = 1e-5) -> dict[str, np.ndarray]:
+    """Batch normalisation multiplied into the convolutions: the phone runs plain layers."""
+    out = {f"{layer}.{part}": weights[f"{layer}.{part}"] for layer in ("d1", "d2") for part in ("weight", "bias")}
+    for i in range(9):
+        norm = {part: weights[f"norms.{i}.{part}"] for part in ("weight", "bias", "running_mean", "running_var")}
+        gain = norm["weight"] / np.sqrt(norm["running_var"] + eps)
+        out[f"c{i + 1}.weight"] = weights[f"convs.{i}.weight"] * gain[:, None, None, None]
+        out[f"c{i + 1}.bias"] = norm["bias"] - norm["running_mean"] * gain
+    return out
+
+
+def cut(clips: Clips, idx: np.ndarray, head: str, spare: int = 0) -> np.ndarray:
+    """Rows around the anchor of each clip; rows outside the recording are silence."""
+    anchor = (clips.start if head == "onset" else clips.end)[idx]
+    rows = anchor[:, None] - LEAD[head] - spare + np.arange(FRAMES + 2 * spare)[None]
+    out = clips.mel[idx][np.arange(len(idx))[:, None], np.clip(rows, 0, CLIP_ROWS - 1)]
+    out[(rows < 0) | (rows >= CLIP_ROWS)] = 0
+    return out
+
+
+def predict(net: Net, clips: Clips, idx: np.ndarray, head: str) -> np.ndarray:
+    net.eval()
+    out = []
+    for part in np.array_split(idx, len(idx) // 2048 + 1):
+        db = mx.array(cut(clips, part, head)).astype(mx.float32) / 2 - 90
+        out.append(np.array(mx.softmax(net(to_units(db, mx.array(clips.peak[part])))[0], axis=1)))
+    net.train()
     return np.concatenate(out)
 
 
+class Sampler:
+    """Draws a class first and then a clip, so rare sounds and rare words are heard often enough."""
+
+    def __init__(self, clips: Clips, idx: np.ndarray, head: str):
+        self.clips, self.head = clips, head
+        counts = Counter(clips.word[idx])
+        self.words = [w for w, n in counts.items() if n >= WORD_MIN_CLIPS]
+        number = {w: i for i, w in enumerate(self.words)}
+        self.word = np.array([number.get(w, -1) for w in clips.word])
+        weight = np.array([counts[w] ** -0.5 for w in clips.word[idx]])
+        weight *= np.where(np.isin(clips.word[idx], list(DRILL_WORDS)), DRILL_WEIGHT, 1)
+        labels = clips.label[idx]
+        self.by_class = [idx[labels == c] for c in range(len(CLASSES[head]))]
+        self.odds = [np.cumsum(weight[labels == c]) / weight[labels == c].sum() for c in range(len(CLASSES[head]))]
+        self.share = np.array(SHARE[head]) / sum(SHARE[head])
+
+    def batch(self, rng: np.random.Generator) -> tuple[np.ndarray, ...]:
+        c = rng.choice(len(self.share), BATCH, p=self.share)
+        idx = np.array([self.by_class[k][min(len(self.by_class[k]) - 1, np.searchsorted(self.odds[k], rng.random()))] for k in c])
+        steps, peak, other = cut(self.clips, idx, self.head, SPARE), self.clips.peak[idx], rng.permutation(BATCH)
+        spliced, after = rng.random(BATCH) < SPLICED, rng.integers(*SPLICE_AFTER, BATCH)
+        first, last = np.zeros(BATCH, np.float32), np.full(BATCH, FRAMES, np.float32)
+        if self.head == "onset":
+            last[spliced] = LEAD[self.head] + after[spliced]
+        else:
+            first[spliced] = LEAD[self.head] - after[spliced]
+        return steps, peak, steps[other], peak[other], first, last, c, np.where(spliced, -1, self.word[idx])
+
+
+def ready_batches(sampler: Sampler, seed: int) -> queue.Queue:
+    """Several readers keep a few batches ready: the disk is slower than the GPU."""
+    ready: queue.Queue = queue.Queue(READY_BATCHES)
+
+    def read(k: int) -> None:
+        rng = np.random.default_rng((seed, k))
+        while True:
+            ready.put(sampler.batch(rng))
+
+    for k in range(READERS):
+        threading.Thread(target=read, args=(k,), daemon=True).start()
+    return ready
+
+
+def recall(p: np.ndarray, y: np.ndarray) -> np.ndarray:
+    return np.array([(p[y == c].argmax(1) == c).mean() for c in range(p.shape[1])])
+
+
+def train(clips: Clips, head: str, steps: int, seed: int, out: str) -> None:
+    idx = np.flatnonzero((clips.bucket < 8) & (clips.words_for == WORDS_FOR["training"]))
+    choose = {name: np.flatnonzero((clips.bucket == 8) & (clips.words_for == WORDS_FOR[part])) for name, part in (("known words", "training"), ("new words", "choose"))}
+    print(f"{head}: {len(idx)} training clips " + " ".join(f"{c}:{(clips.label[idx] == i).sum()}" for i, c in enumerate(CLASSES[head])), flush=True)
+    sampler = Sampler(clips, idx, head)
+    net = Net(head, len(sampler.words))
+    rate = optim.join_schedules([optim.linear_schedule(1e-4, LEARNING_RATE, WARM_UP), optim.cosine_decay(LEARNING_RATE, steps - WARM_UP, 1e-5)], [WARM_UP])
+    optimizer = optim.AdamW(learning_rate=rate, weight_decay=WEIGHT_DECAY)
+
+    def loss_fn(model, x, sound, word):
+        sounds, words = model(x)
+        known = word >= 0
+        naming = nn.losses.cross_entropy(words, mx.maximum(word, 0), reduction="none") * known
+        return nn.losses.cross_entropy(sounds, sound, label_smoothing=SMOOTHING, reduction="mean") + WORD_TASK * naming.mean()
+
+    state = [net.state, optimizer.state, mx.random.state]
+
+    @partial(mx.compile, inputs=state, outputs=state)
+    def step(x, sound, word):
+        loss, grads = nn.value_and_grad(net, loss_fn)(net, x, sound, word)
+        optimizer.update(net, grads)
+        return loss
+
+    def check(model) -> str:
+        """Share of clips heard right, averaged over the classes, for people the network has not heard."""
+        parts = []
+        for name, clips_of in choose.items():
+            r = recall(predict(model, clips, clips_of, head), clips.label[clips_of])
+            parts.append(f"| {name} {100 * r.mean():.1f} (" + " ".join(f"{c}:{100 * v:.0f}" for c, v in zip(CLASSES[head], r)) + ")")
+        return " ".join(parts)
+
+    ready, average, total, broken, began = ready_batches(sampler, seed), None, 0.0, 0, time.time()
+    for i in range(1, steps + 1):
+        *sound_in, sound, word = map(mx.array, ready.get())
+        # The pictures are finished before the network sees them. Computed together with the training step, about one batch
+        # in a thousand came back from the GPU as nan, although the same pictures made on their own never did.
+        x = augment(*sound_in, LEAD[head], *EDGE_ERROR[head])
+        usable = mx.isfinite(x)
+        x = mx.where(usable, x, LOWEST)
+        whole = usable.all()
+        mx.eval(x, whole)
+        broken += not whole.item()
+        loss = step(x, sound, word)
+        mx.eval(state, loss)
+        if not np.isfinite(loss.item()):
+            raise FloatingPointError(f"The loss is {loss.item()} at step {i}: training cannot recover, start again")
+        total += loss.item()
+        if i % AVERAGE_EVERY == 0 and i > steps * AVERAGE_FROM:
+            now = {k: np.array(v) for k, v in tree_flatten(net.parameters())}
+            average = now if average is None else {k: average[k] * AVERAGE_KEEP + v * (1 - AVERAGE_KEEP) for k, v in now.items()}
+        if i % 1000 == 0:
+            print(f"step {i} {time.time() - began:.0f}s loss {total / 1000:.3f} repaired batches {broken}", check(net), flush=True)
+            total = 0.0
+            if average is not None:
+                np.savez(out, **folded(average))
+    net.load_weights([(k, mx.array(v)) for k, v in average.items()])
+    print("averaged:", check(net))
+
+
 def main() -> None:
-    data_dir, head, out_dir = sys.argv[1:4]
-    seed = int(sys.argv[4]) if len(sys.argv) > 4 and sys.argv[4].isdigit() else 1
-    final = "--final" in sys.argv
-    classes = CLASSES[head]
-    mel, y, speakers, words, spans, langs = load(data_dir, head)
-    anchors = spans[:, 0] if head == "onset" else spans[:, 1]
-    peaks = peak_level(mel, spans)
-    bucket = np.array([zlib.crc32(s.encode()) % 10 for s in speakers])
-    train = np.arange(len(y)) if final else np.flatnonzero(bucket < 8)
-    parts = {"choose": np.flatnonzero(bucket == 8), "test": np.flatnonzero(bucket == 9)}
-    print(f"{head}: {len(y)} clips, {len(set(speakers))} speakers, " + " ".join(f"{c}:{(y == i).sum()}" for i, c in enumerate(classes)), flush=True)
-
+    args = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    args.add_argument("data_dir")
+    args.add_argument("head", choices=CLASSES)
+    args.add_argument("out_dir")
+    args.add_argument("--steps", type=int)
+    args.add_argument("--seed", type=int, default=1)
+    a = args.parse_args()
     mx.set_cache_limit(CACHE_BYTES)
-    rng = np.random.default_rng(seed)
-    mx.random.seed(seed)
-    model = Net(len(classes))
-    schedule = optim.join_schedules([optim.linear_schedule(1e-4, 3e-3, 200), optim.cosine_decay(3e-3, STEPS[head] - 200, 2e-5)], [200])
-    opt = optim.AdamW(learning_rate=schedule, weight_decay=0.02)
-    by_class = [train[y[train] == c] for c in range(len(classes))]
-
-    def loss_fn(m, x, t):
-        return nn.losses.cross_entropy(m(x), t, label_smoothing=0.05, reduction="mean")
-
-    step = nn.value_and_grad(model, loss_fn)
-    for i in range(STEPS[head]):
-        # Every class equally often, whatever the corpus holds.
-        t = rng.integers(0, len(classes), BATCH)
-        idx = np.array([by_class[c][rng.integers(len(by_class[c]))] for c in t])
-        x = augment(mel[idx], anchors[idx], peaks[idx], head, rng)
-        loss, grads = step(model, mx.array(x), mx.array(t))
-        opt.update(model, grads)
-        mx.eval(model.state, opt.state, loss)
-        if (i + 1) % 1000 == 0 and not final:
-            k = parts["choose"]
-            p = predict(model, normalise(window(mel[k], anchors[k], head), peaks[k]))
-            recall = np.mean([(p[y[k] == c].argmax(1) == c).mean() for c in range(len(classes))])
-            print(f"step {i + 1} loss {float(loss):.3f} balanced accuracy {recall:.3f}", flush=True)
-
-    os.makedirs(out_dir, exist_ok=True)
-    name = f"{head}{'-final' if final else ''}"
-    np.savez(f"{out_dir}/{name}.npz", **model.folded())
-    if not final:
-        k = parts["test"]
-        p = predict(model, normalise(window(mel[k], anchors[k], head), peaks[k]))
-        np.savez(f"{out_dir}/{name}-test.npz", p=p, y=y[k], words=words[k], langs=langs[k])
-        print("confusion, held-out speakers (rows: said, columns: heard, %)\n       " + " ".join(f"{c:>5}" for c in classes))
-        for c, label in enumerate(classes):
-            row = np.bincount(p[y[k] == c].argmax(1), minlength=len(classes)) / max(1, (y[k] == c).sum())
-            print(f"{label:>6} " + " ".join(f"{100 * v:5.0f}" for v in row) + f"   n={(y[k] == c).sum()}")
+    mx.random.seed(a.seed)
+    os.makedirs(a.out_dir, exist_ok=True)
+    train(load(a.data_dir, a.head), a.head, a.steps or STEPS[a.head], a.seed, f"{a.out_dir}/{a.head}.npz")
 
 
 if __name__ == "__main__":

@@ -72,7 +72,7 @@ export const en: Readonly<Record<StringKey, string>> = {
   'res.vAsW': 'Your lips rounded, so a W came out instead of a V.',
   'res.vAsB': 'Your lips closed, so a B came out instead of a V.',
   'res.thAsS': 'Your tongue stayed behind your teeth, so an S came out instead of a TH.',
-  'res.thAsF': 'Your lip went onto your teeth, so an F came out instead of a TH.',
+  'res.thAsF': 'That sounded like an F instead of a TH.',
   'res.thAsT': 'Your tongue tapped your teeth, so a T came out instead of a TH.',
   'res.bAsV': 'That was an English V. Spanish says V with both lips, almost like a B.',
   'res.hAsX': 'There was breath at the start. Spanish never says the letter H.',

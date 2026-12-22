@@ -14,11 +14,18 @@ the lips decide alone.
 | Used for | Source |
 |---|---|
 | Training, choosing settings, first exam | [Multilingual Spoken Words Corpus](https://mlcommons.org/datasets/multilingual-spoken-words/) (MLCommons, CC BY 4.0, cut from Common Voice): one-second clips of single words by volunteers with their own microphones. About 700 frequent English and Spanish words, up to 110 people per word |
+| Training, and two more parts of the first exam | 370,000 more clips of the same corpus: 17,700 words by 41,900 people, labelled by spelling rules (`voice/sounds.py`). Includes the drill words and the real words they turn into |
 | Second exam | Every practice word and every mistake it can turn into ("vell", "sink", "jola"), said by the voices built into macOS |
 | Third exam, ear and lips together | [GRID](https://zenodo.org/records/3625687) (CC BY 4.0), where the same person is heard and seen |
 
-Speakers are split by a hash of their id: 80 % train, 10 % choose the settings, 10 % are heard once for the report. The
-app uses the model trained on the 80 %, the same one the exams describe. A model trained on everybody was tried and
+Speakers are split by a hash of their id: 80 % train, 10 % choose the settings, 10 % are heard once for the report.
+
+The words of the first exam are also trained on, said by other people, so a network can pass by recognising the word
+instead of the sound. A learner says things that are not words ("vell", "tink"). That is why a fifth of the other word
+families (words with the same first four letters) is never trained on: half of them to choose with, half for the last
+exam. The first exam therefore has three parts: its own words, the drill words, and words nobody said in training.
+
+The app uses the model trained on the 80 %, the same one the exams describe. A model trained on everybody was tried and
 rejected, see [`voice/report.md`](voice/report.md).
 
 ### Pipeline
@@ -27,11 +34,13 @@ Sound is never written to disk: the clips are streamed and only spectrograms are
 
 | Step | Code |
 |---|---|
-| Choose words and people | `voice/words.json`, `voice/pick_words.py` |
+| Choose words and people | `voice/words.json`, `voice/pick_words.py`; for the larger part `voice/pick_more.py` |
 | Stream the clips, keep spectrograms | `voice/fetchWords.ts` (`src/voice/logMel.ts`) |
 | Find the word in each clip | `voice/spans.ts` (`src/voice/speechSpan.ts`) |
-| Train the two networks (first sound, last vowel) | `voice/train.py` |
-| Pack the weights for the app (int8) | `voice/export.py` |
+| Set aside the words of the exams | `voice/clips.py` |
+| Train the two networks (first sound, last vowel) | `voice/train.py`, damaged on purpose by `voice/augment.py` |
+| Pack the weights for the app (int8) | `voice/export.py`, run by `src/voice/network.ts` |
+| Turn the network's answers into verdicts | `voice/calibrate.ts` |
 | First exam: unheard volunteers | `voice/evaluate.ts` |
 | Second exam: single words with real mistakes | `voice/isolated.ts` |
 | Third exam: ear and lips on the same people | `grid/fetch_grid_audio.py`, `voice/together.ts` |
@@ -41,7 +50,7 @@ All three exams run the app's own `hear` and `decide`, not a copy of them.
 ### Reproduce
 
 Needs Node 22+, ffmpeg and python3. Training needs `pip install mlx numpy` and an Apple Silicon Mac; it is free and
-local. The download streams about 9 GB of archives and keeps about 200 MB.
+local. The download streams about 18 GB of archives and keeps about 1.3 GB.
 
 ```sh
 D=eval/data/voice
@@ -50,9 +59,17 @@ for s in dev/{0..11} test/{0..11}; do node scripts/run-ts.mjs eval/voice/fetchWo
 for s in dev/{0..2} test/{0..2}; do node scripts/run-ts.mjs eval/voice/fetchWords.ts $D/es_pick.json es $D/mel $s; done
 node scripts/run-ts.mjs eval/voice/spans.ts $D/mel
 
+# the larger part: 29 of the corpus's 104 training archives
+mkdir -p $D/mel-train; python3 eval/voice/pick_more.py $D
+for s in 9 11 17 25 27 45 57 60 62 63 68 69 71 72 73 74 76 78 81 83 84 85; do node scripts/run-ts.mjs eval/voice/fetchWords.ts $D/en_more.json en $D/mel-train train/$s; done
+for s in 0 1 6 7 8 10 15; do node scripts/run-ts.mjs eval/voice/fetchWords.ts $D/es_more.json es $D/mel-train train/$s; done
+node scripts/run-ts.mjs eval/voice/spans.ts $D/mel-train
+python eval/voice/clips.py $D
+
 # the model, and its exams
 python eval/voice/train.py $D onset $D/out && python eval/voice/train.py $D ending $D/out
 (cd eval/voice && python export.py ../data/voice/out ../../src/voice/voiceModel.json)
+node scripts/run-ts.mjs eval/voice/calibrate.ts $D src/voice/voiceModel.json src/judge/calibration.json
 node scripts/run-ts.mjs eval/voice/evaluate.ts $D src/voice/voiceModel.json test
 node scripts/run-ts.mjs eval/voice/isolated.ts $D/say src/voice/voiceModel.json      # macOS only
 python3 -I eval/grid/fetch_grid_audio.py eval/data/grid $D/grid s1 s2 s9 s10
@@ -61,14 +78,13 @@ node scripts/run-ts.mjs eval/voice/together.ts $D/grid src/voice/voiceModel.json
 
 ### How the verdict is chosen
 
-- The network answers with a class for the first sound (W, V, TH, S, F, T, B, Spanish soft B, H/J, vowel, other) or the
-  last vowel (O, A, E, other). `SOUND_RULES` in `src/judge/decide.ts` says how much each answer speaks for the right
-  sound or for a mistake, in the light of the word on the screen: an F heard in "very" is mostly a V said without voice.
-- For W, V and the Spanish V the lips are added as odds. For H and the final O they are not: both ways of saying them
-  look too much alike.
-- *Think* said as *fink* sounds almost like the right word even to people. The ear does not name this mistake; it is
-  named only when the camera sees the lip on the teeth.
-- Between "clean" and "mistake" there is "almost", so a doubtful sound never becomes a confident accusation.
+- `SOUND_RULES` maps each exercise to its target and the substitutions it can name. A small regression per exercise
+  maps the listening model's probabilities to those alternatives and an unrelated class. It learns from the
+  `choose` speakers. [Calibration and metrics](voice/calibration.md) explains the measurements.
+- A weak match to the whole exercise triggers a retry. An ambiguous choice between plausible sounds gets "almost".
+- The lips adjust the odds of individual substitutions for W, V and Spanish V. For TH, clear audio alone can
+  identify F. We downweight F because weak TH often sounds like F, and lip contact can strengthen that evidence.
+  H and final O use audio alone.
 
 ## Lips
 

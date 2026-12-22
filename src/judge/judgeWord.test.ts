@@ -2,30 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { drillById, type Drill } from '../drills/drills';
 import { LIP_MODEL } from '../lips/model';
 import { FRAME_MS, makeTakeFrames, REST_BASELINE, SHAPES } from '../lips/testing/takeFixture';
-import { encodeWeights, validateSoundModel, type SoundModel } from '../voice/soundModel';
+import type { SoundModel } from '../voice/soundModel';
+import { constantModel as always } from '../voice/testing/constantModel';
 import { DEFAULT_TUNING } from './decide';
 import { judgeWord, type TakeAudio } from './judgeWord';
 
 const RATE = 16000;
 const get = (id: string): Drill => drillById(id)!;
-
-/** A network that always gives the same answer: these tests are about what is done with it. */
-function always(onset: Readonly<Record<string, number>>, ending: Readonly<Record<string, number>> = { O: 1, A: 0 }): SoundModel {
-  const zeros = (n: number): string => encodeWeights(new Float32Array(n));
-  const head = (answer: Readonly<Record<string, number>>) => ({
-    classes: Object.keys(answer),
-    lead: 8,
-    widths: [16, 32, 48],
-    hidden: 64,
-    c1w: zeros(16 * 9), c1b: zeros(16),
-    c2w: zeros(32 * 9 * 16), c2b: zeros(32),
-    c3w: zeros(48 * 9 * 32), c3b: zeros(48),
-    d1w: zeros(960 * 64), d1b: zeros(64),
-    d2w: zeros(64 * Object.keys(answer).length),
-    d2b: encodeWeights(Float32Array.from(Object.values(answer), (p) => Math.log(p + 0.001))),
-  });
-  return validateSoundModel({ version: 1, source: 'test', heads: { onset: head(onset), ending: head(ending) } });
-}
 
 /** A buzz between two moments (ms), quiet elsewhere. */
 function audio(from: number, to: number, total = 1500): TakeAudio {

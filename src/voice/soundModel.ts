@@ -1,32 +1,23 @@
 import { MEL, type MelSpectrogram } from './logMel';
+import { layerOf, NETWORK, runNetwork, type Layer, type Network } from './network';
 import type { SpeechSpan } from './speechSpan';
 
 /**
  * A small convolutional network that hears which consonant a word starts with (`onset`) or which vowel it ends with
- * (`ending`). Trained by eval/voice/train.py; runs on the phone in a few milliseconds, no network calls.
+ * (`ending`). Trained by eval/voice/train.py; runs on the phone, nothing is sent anywhere.
  */
 export type SoundHead = 'onset' | 'ending';
 
-export const WINDOW = { frames: 40, min: -1.5, max: 2, dbPerUnit: 20, peakAt: 1.5, peakPercentile: 0.95 } as const;
+export const WINDOW = { frames: NETWORK.frames, min: -1.5, max: 2, dbPerUnit: 20, peakAt: 1.5, peakPercentile: 0.95 } as const;
 
-/** Each of the three convolutions halves the picture both ways. */
-const FLAT_CELLS = (WINDOW.frames / 8) * (MEL.bands / 8);
+const MODEL_VERSION = 2;
 const MAX_WIDTH = 512;
-
-interface Layer {
-  readonly w: Float32Array;
-  readonly b: Float32Array;
-}
 
 interface HeadModel {
   readonly classes: readonly string[];
   /** Rows of context before the anchor. */
   readonly lead: number;
-  /** Channels before and after each convolution: [1, …]. */
-  readonly channels: readonly number[];
-  readonly convs: readonly Layer[];
-  readonly dense: Layer;
-  readonly out: Layer;
+  readonly network: Network;
 }
 
 export interface SoundModel {
@@ -58,28 +49,29 @@ function parseHead(raw: unknown): HeadModel {
     throw new Error('sound model: malformed head');
   }
   const { widths, hidden } = r;
-  if (!Array.isArray(widths) || widths.length !== 3 || !widths.every(isWidth) || !isWidth(hidden)) {
+  if (!Array.isArray(widths) || widths.length !== NETWORK.stages || !widths.every(isWidth) || !isWidth(hidden)) {
     throw new Error('sound model: bad layer sizes');
   }
-  const channels: readonly number[] = [1, ...widths];
-  const layer = (name: string, w: number, b: number): Layer => {
-    const [wt, bt] = [r[`${name}w`], r[`${name}b`]];
-    if (typeof wt !== 'string' || typeof bt !== 'string') throw new Error(`sound model: missing layer ${name}`);
-    return { w: decodeWeights(wt, w), b: decodeWeights(bt, b) };
+  const layer = (name: string, inputs: number, outputs: number): Layer => {
+    const [w, b] = [r[`${name}w`], r[`${name}b`]];
+    if (typeof w !== 'string' || typeof b !== 'string') throw new Error(`sound model: missing layer ${name}`);
+    return layerOf(decodeWeights(w, inputs * outputs), decodeWeights(b, outputs));
   };
+  const sizes = widths.flatMap((width, stage) => [[widths[stage - 1] ?? 1, width], ...Array.from({ length: NETWORK.convsPerStage - 1 }, () => [width, width])]);
   return {
     classes: r.classes as string[],
     lead: r.lead,
-    channels,
-    convs: [1, 2, 3].map((i) => layer(`c${i}`, channels[i]! * 9 * channels[i - 1]!, channels[i]!)),
-    dense: layer('d1', FLAT_CELLS * channels[3]! * hidden, hidden),
-    out: layer('d2', hidden * r.classes.length, r.classes.length),
+    network: {
+      convs: sizes.map(([from, to], i) => layer(`c${i + 1}`, 9 * from!, to!)),
+      dense: layer('d1', NETWORK.flatCells * widths[NETWORK.stages - 1]!, hidden),
+      out: layer('d2', hidden, r.classes.length),
+    },
   };
 }
 
 export function validateSoundModel(raw: unknown): SoundModel {
   const r = raw as { version?: unknown; source?: unknown; heads?: Record<string, unknown> } | null;
-  if (!r || r.version !== 1 || typeof r.source !== 'string' || !r.heads) throw new Error('sound model: unsupported file');
+  if (!r || r.version !== MODEL_VERSION || typeof r.source !== 'string' || !r.heads) throw new Error('sound model: unsupported file');
   return { source: r.source, heads: { onset: parseHead(r.heads.onset), ending: parseHead(r.heads.ending) } };
 }
 
@@ -89,7 +81,7 @@ function wordPeak(mel: MelSpectrogram, span: SpeechSpan): number {
   return values[Math.floor(WINDOW.peakPercentile * (values.length - 1))] ?? MEL.floorDb;
 }
 
-/** The 400 ms the network looks at, in units relative to the word's loudness. */
+/** The stretch of sound the network looks at, in units relative to the word's loudness. */
 export function soundWindow(mel: MelSpectrogram, span: SpeechSpan, head: SoundHead, lead: number): Float32Array {
   const peak = wordPeak(mel, span);
   const first = (head === 'onset' ? span.start : span.end) - lead;
@@ -97,41 +89,6 @@ export function soundWindow(mel: MelSpectrogram, span: SpeechSpan, head: SoundHe
     const row = first + Math.floor(i / MEL.bands);
     const db = row >= 0 && row < mel.frames ? (mel.data[row * MEL.bands + (i % MEL.bands)] ?? MEL.floorDb) : MEL.floorDb;
     return Math.min(WINDOW.max, Math.max(WINDOW.min, (db - peak) / WINDOW.dbPerUnit + WINDOW.peakAt));
-  });
-}
-
-/** 3×3 convolution with zero padding, ReLU, then 2×2 max-pooling. Layout: rows × bands × channels. */
-function convPool(x: Float32Array, rows: number, cols: number, inC: number, outC: number, { w, b }: Layer): Float32Array {
-  const [outRows, outCols] = [rows >> 1, cols >> 1];
-  const out = new Float32Array(outRows * outCols * outC);
-  for (let r = 0; r < outRows * 2; r += 1) {
-    for (let c = 0; c < outCols * 2; c += 1) {
-      const cell = ((r >> 1) * outCols + (c >> 1)) * outC;
-      for (let o = 0; o < outC; o += 1) {
-        let sum = b[o]!;
-        for (let kr = 0; kr < 3; kr += 1) {
-          const rr = r + kr - 1;
-          if (rr < 0 || rr >= rows) continue;
-          for (let kc = 0; kc < 3; kc += 1) {
-            const cc = c + kc - 1;
-            if (cc < 0 || cc >= cols) continue;
-            const wAt = ((o * 3 + kr) * 3 + kc) * inC;
-            const xAt = (rr * cols + cc) * inC;
-            for (let i = 0; i < inC; i += 1) sum += w[wAt + i]! * x[xAt + i]!;
-          }
-        }
-        if (sum > out[cell + o]!) out[cell + o] = sum; // starts at 0, so this is ReLU and max-pool at once
-      }
-    }
-  }
-  return out;
-}
-
-function dense(x: Float32Array, { w, b }: Layer): Float32Array {
-  return Float32Array.from(b, (bias, o) => {
-    let sum = bias;
-    for (let i = 0; i < x.length; i += 1) sum += w[o * x.length + i]! * x[i]!;
-    return sum;
   });
 }
 
@@ -147,10 +104,6 @@ export type SoundProbabilities = Readonly<Record<string, number>>;
 /** What the word sounded like at its start or end. */
 export function hear(mel: MelSpectrogram, span: SpeechSpan, head: SoundHead, model: SoundModel): SoundProbabilities {
   const m = model.heads[head];
-  const features = m.convs.reduce(
-    (x, layer, i) => convPool(x, WINDOW.frames >> i, MEL.bands >> i, m.channels[i]!, m.channels[i + 1]!, layer),
-    soundWindow(mel, span, head, m.lead),
-  );
-  const p = softmax(dense(dense(features, m.dense).map((v) => Math.max(0, v)), m.out));
+  const p = softmax(runNetwork(soundWindow(mel, span, head, m.lead), m.network));
   return Object.fromEntries(m.classes.map((c, i) => [c, p[i] ?? 0]));
 }
