@@ -59,7 +59,7 @@ const EN: Copy = {
   rematch: { head: ['They', 'answer', 'back'], fine: 'The same three words, their score against yours, and a rematch link.' },
   device: { head: ['Stays', 'on your', 'phone'], fine: 'The phone does the listening and the looking. No upload, no account.' },
   endLine: 'Lip Check by Oki. Check your accent in 30 seconds.',
-  endCta: 'Now in the Oki app',
+  endCta: 'Try it in your browser',
   credit: 'Lips and voice: GRID audio-visual corpus (Cooke et al., 2006), CC BY 4.0. Demo staged.',
 };
 
@@ -82,7 +82,7 @@ const RU: Copy = {
   rematch: { head: ['Друг', 'отвечает'], fine: 'Те же три слова, его балл против твоего и ссылка на реванш.' },
   device: { head: ['Все', 'остается', 'в телефоне'], fine: 'Слушает и смотрит сам телефон. Без загрузки видео, без аккаунта.' },
   endLine: 'Lip Check от Oki. Проверь акцент за 30 секунд.',
-  endCta: 'Уже в приложении Oki',
+  endCta: 'Попробуй в браузере',
   credit: 'Губы и голос: корпус GRID (Cooke et al., 2006), CC BY 4.0. Демо постановочное.',
 };
 
