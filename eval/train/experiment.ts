@@ -175,9 +175,9 @@ export function tuneDecision(folds: readonly FoldModel[], grid: readonly Decisio
     clean: folds.flatMap((f) => verdictCases(withDecision(f.model, thresholds), f.test)),
   }));
   const netOf = (results: readonly CaseResult[]): number => netVerdictScore(summarize(results));
-  const sounds = [...new Set(TEST_DRILLS.map((d) => d.sound))];
+  const sounds = [...new Set(TEST_DRILLS.en.map((d) => d.sound))];
   const perSound = sounds.map((sound) => {
-    const ids = new Set(TEST_DRILLS.filter((d) => d.sound === sound).map((d) => d.id));
+    const ids = new Set(TEST_DRILLS.en.filter((d) => d.sound === sound).map((d) => d.id));
     const netForSound = (t: (typeof tried)[number]): number => netOf(t.clean.filter((r) => ids.has(r.drillId)));
     const top = best(tried, netForSound);
     return { sound, thresholds: top.thresholds, judged: netForSound(top) > 0 };

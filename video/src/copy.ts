@@ -1,6 +1,7 @@
-import { format, STRINGS, type Locale, type StringKey } from '../../src/i18n/strings';
+import { format, STRINGS, type StringKey } from '../../src/i18n/strings';
 
-export type Lang = Locale;
+/** The app also speaks Spanish; the video is cut in two languages. */
+export type Lang = 'en' | 'ru';
 
 /** Text from the app itself, so the screens in the video say exactly what the product says. */
 export function ui(lang: Lang, key: StringKey, vars?: Readonly<Record<string, string | number>>): string {
@@ -13,26 +14,22 @@ export interface Cap {
   readonly fine: string;
 }
 
-/** The video's own lines (captions and cards). Drill words stay English: they are what the learner practises. */
+/** The video's own lines (captions and cards). Drill words are never translated: they are what the learner practises. */
 export interface Copy {
   readonly youSay: string;
   readonly theyHear: string;
-  readonly live: string;
-  readonly lipOnTeeth: string;
   readonly tagline: string;
-  readonly reads: Cap;
+  readonly lips: Cap;
   readonly points: string;
   readonly perSecond: string;
-  readonly macro: Cap;
-  readonly width: string;
-  readonly opening: string;
-  readonly frame: string;
+  readonly ear: Cap;
   readonly record: Cap;
   readonly verdict: Cap;
   readonly proof: Cap;
-  readonly clean: Cap;
-  readonly score: Cap;
-  readonly share: Cap;
+  /** No fine print: the app's own explanation of the mistake is on screen. */
+  readonly spanish: Pick<Cap, 'head'>;
+  readonly practice: Cap;
+  readonly cards: Cap;
   readonly dare: Cap;
   /** The learner who sends the challenge: the name typed into the app's own challenge card. */
   readonly challengeFrom: string;
@@ -46,57 +43,47 @@ export interface Copy {
 const EN: Copy = {
   youSay: 'You say',
   theyHear: 'They hear',
-  live: 'Lip Check, live',
-  lipOnTeeth: 'Lower lip on teeth: that is a V',
-  tagline: 'The accent coach that reads your lips',
-  reads: { head: ['Reads', 'your lips'], fine: '478 landmarks on your face, tracked 30 times a second by the camera you already have.' },
+  tagline: 'The accent coach that listens and reads your lips',
+  lips: { head: ['Watches', 'your lips'], fine: '478 points on your face, 30 times a second, with the camera you already have.' },
   points: 'points',
   perSecond: 'per second',
-  macro: { head: ['Frame', 'by frame'], fine: 'The first fifth of a second of a word gives the sound away. That is where it looks.' },
-  width: 'Width',
-  opening: 'Opening',
-  frame: 'Frame',
-  record: { head: ['Say', 'one word'], fine: 'Tap and say it out loud. The mic finds the start of the word, the camera watches the lips.' },
-  verdict: { head: ['Catches', 'the accent'], fine: 'Not a score out of nowhere: the exact sound you swapped, written like a teacher would.' },
+  ear: { head: ['Hears', 'the sound'], fine: 'The mic hears the sound, the camera sees the lips. They agree on one verdict.' },
+  record: { head: ['Say', 'one word'], fine: 'The dashed line is the shape to copy. Tap the button and say it out loud.' },
+  verdict: { head: ['Catches', 'the accent'], fine: 'Not a score out of nowhere: the exact sound you swapped, marked like a teacher would.' },
   proof: { head: ['Shows', 'the proof'], fine: 'Your lips at the moment of the mistake, next to the shape the sound needs.' },
-  clean: { head: ['And what', 'you nail'], fine: 'A clean sound gets said so too.' },
-  score: { head: ['One', 'accent', 'score'], fine: '30 seconds, a number out of 100, and the sound to fix first.' },
-  share: { head: ['Made for', 'your stories'], fine: 'A 9:16 clip of your verdict, drawn and recorded on your phone.' },
+  spanish: { head: ['Now in', 'Spanish'] },
+  practice: { head: ['Fix it in', '5 words'], fine: 'Five words for one sound. At the end you see if it got better.' },
+  cards: { head: ['Who is', 'your', 'accent?'], fine: 'A card with your lips, your voice and your score. Or a clip for your stories.' },
   dare: { head: ['Dare', 'a friend'], fine: 'One link with your score in it. It opens in the browser, nothing to install.' },
   challengeFrom: 'Aidos',
-  rematch: { head: ['They', 'answer', 'back'], fine: 'The same three words, their score next to yours, and a rematch link going the other way.' },
-  device: { head: ['Nothing', 'leaves', 'your phone'], fine: 'It runs in the browser, on the device. No upload, no server, no account.' },
+  rematch: { head: ['They', 'answer', 'back'], fine: 'The same three words, their score against yours, and a rematch link.' },
+  device: { head: ['Stays', 'on your', 'phone'], fine: 'The phone does the listening and the looking. No upload, no account.' },
   endLine: 'Lip Check by Oki. Check your accent in 30 seconds.',
   endCta: 'Now in the Oki app',
-  credit: 'Lip footage: GRID audio-visual corpus (Cooke et al., 2006), CC BY 4.0. Demo staged.',
+  credit: 'Lips and voice: GRID audio-visual corpus (Cooke et al., 2006), CC BY 4.0. Demo staged.',
 };
 
 const RU: Copy = {
   youSay: 'Ты говоришь',
   theyHear: 'Слышат',
-  live: 'Lip Check, прямой эфир',
-  lipOnTeeth: 'Нижняя губа на зубах: это V',
-  tagline: 'Тренер произношения, который читает по губам',
-  reads: { head: ['Читает', 'по губам'], fine: '478 точек лица, 30 раз в секунду. Хватает камеры, которая уже есть в телефоне.' },
+  tagline: 'Тренер произношения, который слышит звук и видит губы',
+  lips: { head: ['Смотрит', 'на губы'], fine: '478 точек лица, 30 раз в секунду. Хватает камеры, которая уже есть в телефоне.' },
   points: 'точек',
   perSecond: 'раз в секунду',
-  macro: { head: ['Кадр', 'за кадром'], fine: 'Звук выдают первые 0,2 секунды слова. Туда он и смотрит.' },
-  width: 'Ширина',
-  opening: 'Раскрытие',
-  frame: 'Кадр',
-  record: { head: ['Скажи', 'одно слово'], fine: 'Нажми и скажи вслух. Микрофон находит начало слова, камера следит за губами.' },
+  ear: { head: ['Слышит', 'звук'], fine: 'Микрофон слышит звук, камера видит губы. Вердикт у них один на двоих.' },
+  record: { head: ['Скажи', 'одно слово'], fine: 'Пунктир показывает, какую форму повторить. Нажми и скажи вслух.' },
   verdict: { head: ['Ловит', 'акцент'], fine: 'Не балл из воздуха, а конкретный звук, который ты подменил. Как пометка учителя.' },
   proof: { head: ['Вот где', 'ошибка'], fine: 'Твои губы в момент ошибки рядом с формой, которая нужна звуку.' },
-  clean: { head: ['И хвалит', 'за чистое'], fine: 'Чистый звук тоже называет чистым.' },
-  score: { head: ['Один', 'балл', 'акцента'], fine: '30 секунд, число из 100 и звук, который чинить первым.' },
-  share: { head: ['Клип', 'для сторис'], fine: 'Вертикальный клип с вердиктом рисуется и записывается прямо в телефоне.' },
+  spanish: { head: ['Теперь и', 'испанский'] },
+  practice: { head: ['Исправь', 'за 5 слов'], fine: 'Пять слов на один звук. В конце видно, стало ли лучше.' },
+  cards: { head: ['Кто ты', 'по акценту'], fine: 'Карточка с твоими губами, голосом и баллом. Или клип для сторис.' },
   dare: { head: ['Вызов', 'другу'], fine: 'Одна ссылка, в ней твой балл. Открывается в браузере, ставить ничего не надо.' },
   challengeFrom: 'Айдос',
-  rematch: { head: ['Друг', 'отвечает'], fine: 'Те же три слова, его балл рядом с твоим и ссылка на реванш в обратную сторону.' },
-  device: { head: ['Всё', 'остаётся', 'в телефоне'], fine: 'Работает в браузере, на устройстве. Без загрузки видео, без сервера, без аккаунта.' },
+  rematch: { head: ['Друг', 'отвечает'], fine: 'Те же три слова, его балл против твоего и ссылка на реванш.' },
+  device: { head: ['Все', 'остается', 'в телефоне'], fine: 'Слушает и смотрит сам телефон. Без загрузки видео, без аккаунта.' },
   endLine: 'Lip Check от Oki. Проверь акцент за 30 секунд.',
   endCta: 'Уже в приложении Oki',
-  credit: 'Видео губ: корпус GRID (Cooke et al., 2006), CC BY 4.0. Демо постановочное.',
+  credit: 'Губы и голос: корпус GRID (Cooke et al., 2006), CC BY 4.0. Демо постановочное.',
 };
 
 export const COPY: Readonly<Record<Lang, Copy>> = { en: EN, ru: RU };

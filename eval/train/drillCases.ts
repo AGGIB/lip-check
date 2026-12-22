@@ -11,8 +11,10 @@ import { GRID_WORDS, LABELING, type FrameLabel } from '../grid/labels';
  * A word that starts with the drill's own sound should pass ("white" for "well"); a word that starts with the
  * typical substitute is what the learner's mistake looks like ("five" for "well" said as "vell").
  */
-export type Expectation = 'ok' | MistakeKind;
-export type Outcome = 'ok' | MistakeKind | 'notEnough' | 'unclear';
+/** Mistakes the lips alone can show in the English test words; the others need the microphone. */
+export type LipMistake = Extract<MistakeKind, 'wAsV' | 'vAsW' | 'thAsS' | 'thAsF'>;
+export type Expectation = 'ok' | LipMistake;
+export type Outcome = 'ok' | LipMistake | 'notEnough' | 'unclear';
 
 export const OUTCOMES: readonly Outcome[] = ['ok', 'wAsV', 'vAsW', 'thAsS', 'thAsF', 'notEnough', 'unclear'];
 
@@ -35,20 +37,20 @@ interface CaseTemplate {
 
 const CASES_BY_ONSET: Partial<Record<ArticulationClass, readonly CaseTemplate[]>> = {
   round: [
-    { drillId: 'well', expect: 'ok' },
-    { drillId: 'very', expect: 'vAsW' },
+    { drillId: 'en-well', expect: 'ok' },
+    { drillId: 'en-very', expect: 'vAsW' },
   ],
   lipTeeth: [
-    { drillId: 'very', expect: 'ok' },
-    { drillId: 'well', expect: 'wAsV' },
-    { drillId: 'think', expect: 'thAsF' },
+    { drillId: 'en-very', expect: 'ok' },
+    { drillId: 'en-well', expect: 'wAsV' },
+    { drillId: 'en-think', expect: 'thAsF' },
   ],
-  dental: [{ drillId: 'think', expect: 'ok' }],
-  spread: [{ drillId: 'think', expect: 'thAsS' }],
+  dental: [{ drillId: 'en-think', expect: 'ok' }],
+  spread: [{ drillId: 'en-think', expect: 'thAsS' }],
 };
 
 export function drillFor(id: string): Drill {
-  const d = TEST_DRILLS.find((x) => x.id === id);
+  const d = TEST_DRILLS.en.find((x) => x.id === id);
   if (!d) throw new Error(`no test drill "${id}"`);
   return d;
 }
@@ -77,7 +79,7 @@ export function drillCases(words: readonly AlignedWord[], labels: readonly Frame
 export function outcomeOf(result: TakeResult): Outcome {
   if (result.status === 'ok') return 'ok';
   if (result.status === 'unclear') return 'unclear';
-  return result.errorKind ?? 'unclear';
+  return OUTCOMES.find((o) => o === result.errorKind) ?? 'unclear';
 }
 
 /** Runs the app's own verdict logic at the aligned onset (optionally shifted, to mimic a late mic onset). */

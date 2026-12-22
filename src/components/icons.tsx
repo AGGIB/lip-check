@@ -50,3 +50,12 @@ export function CheckIcon({ size = 22, className }: IconProps) {
     </svg>
   );
 }
+
+export function SoundIcon({ size = 22, className }: IconProps) {
+  return (
+    <svg {...frame(size, className)}>
+      <path d="M4 9.5v5h3.5L12.5 19V5L7.5 9.5H4Z" fill="currentColor" stroke="currentColor" strokeWidth={2} strokeLinejoin="round" />
+      <path d="M16 9a4.2 4.2 0 0 1 0 6M18.6 6.2a8.2 8.2 0 0 1 0 11.6" {...stroke} />
+    </svg>
+  );
+}

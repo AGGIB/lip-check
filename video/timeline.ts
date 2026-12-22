@@ -14,14 +14,14 @@ export type ShotId =
   | 'say'
   | 'hear'
   | 'title'
-  | 'reads'
-  | 'macro'
+  | 'lips'
+  | 'ear'
   | 'record'
   | 'verdict'
   | 'proof'
-  | 'clean'
-  | 'score'
-  | 'share'
+  | 'spanish'
+  | 'practice'
+  | 'cards'
   | 'dare'
   | 'message'
   | 'friend'
@@ -41,17 +41,17 @@ const SHOT_BEATS: ReadonlyArray<readonly [ShotId, number]> = [
   ['say', 4],
   ['hear', 4],
   ['title', 4],
-  ['reads', 4],
-  ['macro', 4],
+  ['lips', 4],
+  ['ear', 4],
   ['record', 4],
   ['verdict', 4],
-  ['proof', 4],
-  ['clean', 3],
-  ['score', 5],
-  ['share', 6],
+  ['proof', 3],
+  ['spanish', 6],
+  ['practice', 6],
+  ['cards', 5],
   ['dare', 4],
-  ['message', 4],
-  ['friend', 6],
+  ['message', 3],
+  ['friend', 5],
   ['device', 4],
   ['recap', 8],
   ['logo', 4],

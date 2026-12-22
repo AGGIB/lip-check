@@ -1,8 +1,10 @@
+import { COURSES, SOUNDS, type Course, type Sound } from '../drills/drills';
 import { decodeChallenge, encodeChallenge, type Challenge } from '../share/challenge';
 
 export type Route =
   | { readonly name: 'home' }
-  | { readonly name: 'test' }
+  | { readonly name: 'test'; readonly course: Course }
+  | { readonly name: 'practice'; readonly sound: Sound }
   | { readonly name: 'challenge'; readonly challenge: Challenge }
   | { readonly name: 'funnel' };
 
@@ -12,7 +14,11 @@ const HOME: Route = { name: 'home' };
 export function parseRoute(hash: string): Route {
   const path = hash.replace(/^#/, '') || '/';
   if (path === '/') return HOME;
-  if (path === '/test') return { name: 'test' };
+  if (path === '/test') return { name: 'test', course: 'en' };
+  const course = COURSES.find((c) => path === `/test/${c}`);
+  if (course) return { name: 'test', course };
+  const sound = Object.values(SOUNDS).flat().find((s) => path === `/practice/${s}`);
+  if (sound) return { name: 'practice', sound };
   if (path === '/funnel') return { name: 'funnel' };
   const match = /^\/c\/([^/?#]+)$/.exec(path);
   if (match?.[1]) {
@@ -27,7 +33,9 @@ export function routeToHash(route: Route): string {
     case 'home':
       return '#/';
     case 'test':
-      return '#/test';
+      return `#/test/${route.course}`;
+    case 'practice':
+      return `#/practice/${route.sound}`;
     case 'funnel':
       return '#/funnel';
     case 'challenge':

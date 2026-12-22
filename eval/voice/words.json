@@ -1,0 +1,33 @@
+{
+  "en": {
+    "onset": {
+      "W": "was one what when will would want way why work went world while war water well without woman wanted wind written words within warm wait week wall west white wife window wine winter wood wish wide weather watch walk wave were with",
+      "V": "very village voice various version view video visible valley value variety via visited visit virginia vision vote van versions vessel victoria vehicles vice violently victory vacancy vary vibrating vast vehicle violence vacation vegetables volume verse vertical vowels virtual vital vine",
+      "TH": "three thought through think things thing third throughout thirty thinking thin thousand thank theory thus thirteen thick theatre theater thunder throw threw thrown throat thumb therapy thread threat thief thanks thinks thirteenth",
+      "S": "said some see say same six saw something seven several sun second set since soon sound sometimes sea side sit single son song south sent sense sand sell send safe salt sir sink sing sick seen such city center",
+      "F": "four found five find few fire father family felt far following fell full food feel film face finally filled fish feeling fact fall farm fast feet field fight fine foot forest forward future",
+      "T": "two time too told take town took tell today top times talk twenty turned team table ten talking taking tomorrow teacher taken tea tiny tired tall taste tail tax",
+      "B": "but been boy back before because better both became began between born being best become book black blue building believe books brought business behind big based bad ball bank bar beach beautiful bed beer bill bird body bus buy boat bowl",
+      "HX": "his have had him her how has here home however house help himself heart heard hey hand hundred half head happen hear held horse hot having hard happy hair hall hat heavy high hold hole hope hour",
+      "VOW": "all and are at as an any after again also always another around if in is it its into on of other our out over only even every ever each early eat end enough",
+      "OTHER": "people part please play point put down day during does did desert days done daughter door dog dark my me more make man most many made may money mother morning music now not no new name never night number next near like look little last long left life let line love red right really road room read run can come could good go get great girl should she show ship chair check children just job"
+    }
+  },
+  "es": {
+    "onset": {
+      "B": "vida vez varios varias veces ver vive vamos valle voz verde volvió vale venezuela verdad verano van visto vino viene viejo viaje vuelve vivió vista vaca vaso volver ventana verdadero bien bajo banda base blanco buena bastante bosques buen buenos barrio barco barcelona bueno baja boca buenas biblioteca bosque bar baño banco beber",
+      "VOW": "una uno este está esta ocho era entre además años año ese así ella equipo estado isla iglesia agua arte alto obra orden oro hasta han hijo historia había hace hizo hoy hacer hecho hombre hija hermano hermana hojas habita honor hábitat haber horas hora hola hotel hablar hielo historias ahora alma",
+      "HX": "general junto juego juan joven juega jugador juegos jugó gente juntos japón jóvenes gira jefe jugar jardín julio julia jorge josé jamás genera gimnasio género juicio",
+      "S": "se si sus su siete sido solo segunda sobre sin ser sede siguiente serie siempre segundo sur san sala sol sistema social son",
+      "F": "fue forma familia final fuera frente fuerte fin favor falta fondo fuente fecha figura fácil feliz fuego foto",
+      "T": "todo tiene tiempo tuvo tanto también tarde tierra tres tenía total trabajo tipo teatro todos torre taza",
+      "OTHER": "para pero primera parte puede poco pueblo padre primer mucho mundo mismo madre mayor música mes mano nueva no nombre norte nunca noche niño la los luego lugar libro luz río rojo rey ropa radio como cuando cada casa cuatro cinco cuenta color cuerpo que quien donde desde dos día durante gran grupo guerra gato llama lleva calle"
+    },
+    "ending": {
+      "O": "como uno cuatro ocho cinco cero pero esto todo año sido cuando mismo tiempo luego tuvo hijo tanto equipo solo grupo estado mundo centro bajo poco mucho otro nuevo pueblo tipo nuestro bueno segundo amigo gato niño viejo blanco libro largo alto negro hermano barrio trabajo rojo abierto camino",
+      "A": "una para esta era primera hasta forma cada vida ella historia nueva familia cuenta estaba había carrera guerra segunda obra música nunca película tenía otra mucha toda buena niña amiga gata vieja blanca larga alta negra hermana roja abierta nuestra casa isla iglesia agua ropa hora puerta zona",
+      "E": "que fue siete este nueve tiene durante entre parte desde sobre puede nombre ese donde tarde padre hace sede siguiente serie siempre norte madre noche gente grande calle clase aire",
+      "OTHER": "más los las con por son también ser estos algunos están universidad ciudad país vez tres dos sin color mujer después años otros partes nación canción mejor lugar final general amor mar sol luz voz bien muy así aquí casi si tu su"
+    }
+  }
+}

@@ -6,41 +6,20 @@ interface LineProps {
   readonly t: number;
   readonly at: number;
   readonly duration?: number;
-  /** 0..1: fades the line back once newer lines take over. */
-  readonly dim?: number;
   readonly className?: string;
   readonly children: ReactNode;
 }
 
 /** A line of type that rises out of its baseline: the video's single entrance, used for every caption. */
-export function Line({ t, at, duration = 0.6, dim = 0, className, children }: LineProps) {
+export function Line({ t, at, duration = 0.6, className, children }: LineProps) {
   const p = enter(t, at, duration);
-  const style: CSSProperties = { transform: `translateY(${(1 - p) * 105}%)`, opacity: 1 - dim * 0.72 };
+  const style: CSSProperties = { transform: `translateY(${(1 - p) * 105}%)` };
   return (
     <span className={`line ${className ?? ''}`}>
       <span className="line__inner" style={style}>
         {children}
       </span>
     </span>
-  );
-}
-
-/** Lines that appear one after another; earlier lines dim when a later one is on screen. */
-export function Stack({ t, at, lines, className }: { readonly t: number; readonly at: readonly number[]; readonly lines: readonly string[]; readonly className?: string }) {
-  return (
-    <div className={className}>
-      {lines.map((text, i) => {
-        const next = at[i + 1];
-        const dim = next === undefined ? 0 : enter(t, next, 0.4);
-        return (
-          <p key={text} className="display">
-            <Line t={t} at={at[i] ?? 0} dim={dim}>
-              {text}
-            </Line>
-          </p>
-        );
-      })}
-    </div>
   );
 }
 
@@ -53,6 +32,18 @@ export function shake(t: number, at: number, amplitude: number, decay = 9): { re
   return { x: (hash01(frame) - 0.5) * 2 * k, y: (hash01(frame + 99) - 0.5) * 2 * k };
 }
 
+/** Clears the ground around type when lines run behind it, like names on a map: wrap the whole block of type. */
+export function Halo({ children }: { readonly children: ReactNode }) {
+  return (
+    <>
+      <div className="halo halo--ground" aria-hidden="true">
+        {children}
+      </div>
+      <div className="halo">{children}</div>
+    </>
+  );
+}
+
 interface CapHeadProps {
   readonly t: number;
   readonly at?: number;
@@ -61,14 +52,16 @@ interface CapHeadProps {
   readonly tone?: 'ink' | 'light';
   /** Fine print under the heading's column (product shots), or across the frame on the same edge (full-bleed). */
   readonly fineAt?: 'below' | 'across';
+  /** Lines run behind the type: see Halo. */
+  readonly halo?: boolean;
 }
 
 /**
  * A capability card, as in the reference launches: a stacked upper-case heading that slams in line by line, and a
  * small block of fine print that says what the picture is showing.
  */
-export function CapHead({ t, at = 0, lines, fine, tone = 'ink', fineAt = 'below' }: CapHeadProps) {
-  return (
+export function CapHead({ t, at = 0, lines, fine, tone = 'ink', fineAt = 'below', halo = false }: CapHeadProps) {
+  const card = (
     <div className={`cap cap--${tone} cap--fine-${fineAt}`}>
       <h2 className="cap__head">
         {lines.map((line, i) => (
@@ -84,36 +77,7 @@ export function CapHead({ t, at = 0, lines, fine, tone = 'ink', fineAt = 'below'
       ) : null}
     </div>
   );
-}
-
-interface BracketsProps {
-  readonly x: number;
-  readonly y: number;
-  readonly w: number;
-  readonly h: number;
-  /** 0..1: the corners close in from a wider box as they lock on. */
-  readonly lock: number;
-  readonly color?: string;
-  readonly label?: string;
-}
-
-/** Tracking corners around what the model is looking at. */
-export function Brackets({ x, y, w, h, lock, color = '#FFFAF4', label }: BracketsProps) {
-  const grow = (1 - lock) * 70;
-  const style: CSSProperties = { left: x - grow, top: y - grow, width: w + grow * 2, height: h + grow * 2, color, opacity: Math.min(1, lock * 1.6) };
-  return (
-    <div className="brackets" style={style}>
-      <i />
-      <i />
-      <i />
-      <i />
-      {label ? (
-        <span className="brackets__label">
-          <b>{label}</b>
-        </span>
-      ) : null}
-    </div>
-  );
+  return halo ? <Halo>{card}</Halo> : card;
 }
 
 /** A tap on glass: a ring that swells and fades. `p` runs 0..1, outside that nothing is drawn. */

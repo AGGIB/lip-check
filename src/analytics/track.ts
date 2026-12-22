@@ -7,6 +7,8 @@ export type AnalyticsEvent =
   | 'calibrated'
   | 'take_recorded'
   | 'test_completed'
+  | 'practice_start'
+  | 'practice_completed'
   | 'share_clip_created'
   | 'share_clicked'
   | 'challenge_link_copied'
@@ -20,6 +22,8 @@ export const FUNNEL_ORDER: readonly AnalyticsEvent[] = [
   'camera_granted',
   'calibrated',
   'test_completed',
+  'practice_start',
+  'practice_completed',
   'share_clip_created',
   'share_clicked',
   'challenge_link_copied',

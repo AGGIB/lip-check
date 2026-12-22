@@ -1,53 +1,61 @@
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { ShareClip } from '../canvases';
 import { ui } from '../copy';
-import { easeInOutCubic, easeOutBack, easeOutCubic, enter, progress } from '../motion';
+import { easeInOutCubic, easeOutBack, enter, progress } from '../motion';
 import { Phone } from '../phone/Phone';
 import { FriendResult } from '../phone/screens';
+import { Card } from '../prints';
 import { CapHead, TapRing } from './kit';
 import type { ShotProps } from './shot';
 
-interface Tile {
-  /** Where in the share clip the tile starts (ms) and how fast it plays. */
-  readonly from: number;
-  readonly speed: number;
+interface TileProps {
+  readonly t: number;
+  /** Order of arrival. */
+  readonly index: number;
   /** Centre in frame pixels, width in pixels, tilt in degrees. */
   readonly x: number;
   readonly y: number;
   readonly width: number;
   readonly tilt: number;
   readonly front?: boolean;
+  readonly children: ReactNode;
 }
 
-/** Three moments of the same clip: the caught word, the score card, the clean word. */
-const TILES: readonly Tile[] = [
-  { from: 1500, speed: 800, x: 1180, y: 650, width: 310, tilt: -6 },
-  { from: 8700, speed: 1000, x: 1490, y: 560, width: 410, tilt: 2, front: true },
-  { from: 6300, speed: 800, x: 1800, y: 690, width: 310, tilt: 7 },
-];
-
-/** "Made for your stories": the app's own 9:16 clip, drawn by the app's renderer. */
-export function Share({ t, copy, session }: ShotProps) {
+function Tile({ t, index, x, y, width, tilt, front = false, children }: TileProps) {
+  const p = enter(t, 0.04 + index * 0.1, 0.7);
+  const drift = t * (front ? 8 : 18);
+  const style: CSSProperties = {
+    left: x - width / 2,
+    top: y,
+    width,
+    zIndex: front ? 2 : 1,
+    transform: `translateY(calc(-50% + ${(1 - p) * 620 - drift}px)) rotate(${tilt * (0.4 + 0.6 * p)}deg)`,
+  };
   return (
-    <div className="scene scene--orange">
-      <CapHead t={t} lines={copy.share.head} fine={copy.share.fine} fineAt="below" />
+    <div className="tile" style={style}>
+      {children}
+    </div>
+  );
+}
+
+/** Where in the share clip the tile starts (ms): VELL, corrected. */
+const CLIP_FROM = 2700;
+
+/** "Who is your accent": the English card, the Spanish one and the story clip, all drawn by the app's renderers. */
+export function Cards({ t, copy, session }: ShotProps) {
+  return (
+    <div className="scene scene--night">
+      <CapHead t={t} lines={copy.cards.head} fine={copy.cards.fine} tone="light" fineAt="below" />
       <div className="tiles">
-        {TILES.map((tile, i) => {
-          const p = enter(t, 0.04 + i * 0.09, 0.7);
-          const drift = t * (tile.front ? 8 : 18);
-          const style: CSSProperties = {
-            left: tile.x - tile.width / 2,
-            top: tile.y,
-            width: tile.width,
-            zIndex: tile.front ? 2 : 1,
-            transform: `translateY(calc(-50% + ${(1 - p) * 520 - drift}px)) rotate(${tile.tilt * (0.4 + 0.6 * p)}deg)`,
-          };
-          return (
-            <div key={tile.from} className="tile" style={style}>
-              <ShareClip content={session.clip} scenes={session.clipScenes} ms={tile.from + t * tile.speed} />
-            </div>
-          );
-        })}
+        <Tile t={t} index={1} x={1010} y={650} width={420} tilt={-8}>
+          <Card card={session.spanish.card} reveal={progress(t, 0.3, 0.9)} />
+        </Tile>
+        <Tile t={t} index={2} x={1704} y={636} width={318} tilt={7}>
+          <ShareClip content={session.clip} scenes={session.clipScenes} ms={CLIP_FROM + t * 420} />
+        </Tile>
+        <Tile t={t} index={0} x={1366} y={540} width={572} tilt={2} front>
+          <Card card={session.learner.card} reveal={progress(t, 0.1, 1)} />
+        </Tile>
       </div>
     </div>
   );
@@ -65,11 +73,12 @@ export function Dare({ t, copy, lang }: ShotProps) {
   const sent = t >= TAP_AT + 0.22;
   const push = easeInOutCubic(progress(t, 0, 2));
   return (
-    <div className="scene scene--paper">
+    <div className="scene scene--orange">
       <CapHead t={t} lines={copy.dare.head} fine={copy.dare.fine} fineAt="below" />
-      <div className="dare" style={{ transform: `translate(-50%, -50%) scale(${2.15 + 0.2 * push}) rotate(${-4 + 1.5 * push}deg)` }}>
+      <div className="dare" style={{ transform: `translate(-50%, -50%) scale(${2.05 + 0.16 * push}) rotate(${-4 + 1.5 * push}deg)` }}>
         <section className="challenge">
           <h2 className="challenge__title">{ui(lang, 'final.challenge')}</h2>
+          <p className="challenge__body">{ui(lang, 'final.challengeBody')}</p>
           <div className="field">
             <span className="field__label">{ui(lang, 'final.name')}</span>
             <span className="field__input dare__input" style={{ borderColor: sent ? undefined : 'var(--orange)' }}>
@@ -78,12 +87,14 @@ export function Dare({ t, copy, lang }: ShotProps) {
             </span>
           </div>
           <div className="dare__action">
-            <span className="btn btn--ghost" style={pressed ? { transform: 'scale(0.96)', background: 'rgba(28, 22, 18, 0.1)' } : undefined}>
-              {ui(lang, 'final.send')}
+            <span className="btn btn--ink" style={pressed ? { transform: 'scale(0.96)', background: '#3d3026' } : undefined}>
+              {ui(lang, 'final.copy')}
             </span>
-            <TapRing x={147} y={26} p={progress(t, TAP_AT, 0.45)} size={70} />
+            <TapRing x={147} y={28} p={progress(t, TAP_AT, 0.45)} size={70} />
           </div>
-          <p className="challenge__status">{sent ? ui(lang, 'final.copied') : ''}</p>
+          <p className="challenge__status" style={{ visibility: sent ? 'visible' : 'hidden' }}>
+            {ui(lang, 'final.copied')}
+          </p>
         </section>
       </div>
     </div>
@@ -93,31 +104,31 @@ export function Dare({ t, copy, lang }: ShotProps) {
 /** The link lands: the message a friend gets, word for word what the app shares. */
 export function Message({ t, copy, lang, session }: ShotProps) {
   const name = copy.challengeFrom;
+  const { score, headline } = session.learner.card;
   const pop = easeOutBack(progress(t, 0.04, 0.42));
-  const link = enter(t, 0.3, 0.4);
+  const link = enter(t, 0.26, 0.35);
   return (
     <div className="scene scene--night">
-      <div className="bubble bubble--macro" style={{ opacity: Math.min(1, pop * 2.5), transform: `scale(${(0.72 + 0.28 * pop) * (2 + 0.06 * (t / 2))})` }}>
+      <div className="bubble bubble--macro" style={{ opacity: Math.min(1, pop * 2.5), transform: `scale(${(0.72 + 0.28 * pop) * (1.9 + 0.06 * (t / 1.5))})` }}>
         <p className="bubble__from">{name}</p>
-        <p className="bubble__text">{ui(lang, 'final.shareText', { score: session.summary.score })}</p>
+        <p className="bubble__text">{ui(lang, 'final.shareText', { score, persona: headline })}</p>
         <div className="bubble__link" style={{ opacity: link, transform: `translateY(${(1 - link) * 14}px)` }}>
-          <b>{ui(lang, 'final.shareTitle')}</b>
+          <b>{ui(lang, 'clip.brand')}</b>
           <span>{ui(lang, 'intro.challenge', { name })}</span>
-          <TapRing x={190} y={38} p={progress(t, 1.3, 0.5)} size={76} />
+          <TapRing x={190} y={38} p={progress(t, 0.95, 0.45)} size={76} />
         </div>
       </div>
     </div>
   );
 }
 
-/** "They answer back": the friend's result, their score against the sender's. */
+/** "They answer back": the friend's report, their score against the sender's. */
 export function Friend({ t, copy, session }: ShotProps) {
-  const count = easeOutCubic(progress(t, 0.3, 1.0));
   return (
     <div className="scene scene--orange">
       <CapHead t={t} lines={copy.rematch.head} fine={copy.rematch.fine} fineAt="below" />
-      <Phone x={1360} y={548} scale={1.15 + 0.05 * (t / 3)} tone="paper">
-        <FriendResult session={session} name={copy.challengeFrom} count={count} />
+      <Phone x={1360} y={544} scale={1.12 + 0.03 * (t / 2.5)} tone="paper">
+        <FriendResult session={session} name={copy.challengeFrom} reveal={progress(t, 0.2, 1.1)} />
       </Phone>
     </div>
   );

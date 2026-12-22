@@ -13,10 +13,11 @@ export interface ShotProps {
 
 export const FRAME = { w: 1920, h: 1080 } as const;
 
-/** The three ways the footage is printed: glowing dots at night, ink on orange, ink on paper. */
+export const COLORS = { ink: '#1C1612', paper: '#FFFAF4', night: '#15100D', orange: '#FF6A13', yellow: '#FFC21A', pink: '#FF7DA2' } as const;
+
+/** The two ways the footage is printed: glowing dots at night, ink on paper. */
 export const LOOKS = {
   ember: { dot: '#FF6A13', ground: '#15100D', bright: true },
-  poster: { dot: '#1C1612', ground: '#FF6A13', bright: false },
   print: { dot: '#1C1612', ground: '#FFFAF4', bright: false },
 } as const satisfies Record<string, HalftoneLook>;
 
@@ -31,14 +32,13 @@ export function pushIn(footage: Footage, zoom: number, from: number, now: number
 
 /** The word whose verdict the video follows: WELL said with a V. */
 export function mistakeWord(session: Session): SessionWord {
-  const word = session.words.find((w) => w.result.status === 'mistake');
+  const word = session.learner.words.find((w) => w.result.status === 'mistake');
   if (!word) throw new Error('the staged session has no mistake');
   return word;
 }
 
-/** The word the learner gets right: a clean V in VERY. */
-export function cleanWord(session: Session): SessionWord {
-  const word = session.words.find((w) => w.result.status === 'ok');
-  if (!word) throw new Error('the staged session has no clean word');
-  return word;
+/** The recorded word up to now: its newest sound is what the rings nearest the lips carry. */
+export function heardSoFar(session: Session, p: number): Session['voice']['rows'] {
+  const { rows } = session.voice;
+  return rows.slice(0, Math.round(rows.length * Math.min(1, Math.max(0, p))));
 }

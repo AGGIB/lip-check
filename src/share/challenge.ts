@@ -1,14 +1,15 @@
-import type { Sound } from '../drills/drills';
+import { COURSES, SOUNDS, type Course, type Sound } from '../drills/drills';
 
 /** Everything a friend needs to see "Aidos scored 64 — beat it". Lives in the URL; there is no backend. */
 export interface Challenge {
   readonly v: 1;
   readonly name: string;
+  /** Which language was checked. Links made before Spanish existed have none: they are English. */
+  readonly course: Course;
   readonly score: number;
   readonly sounds: Readonly<Partial<Record<Sound, number>>>;
 }
 
-const SOUNDS: readonly Sound[] = ['W', 'V', 'TH'];
 const MAX_TOKEN_LENGTH = 512;
 const MAX_NAME_LENGTH = 24;
 
@@ -40,10 +41,10 @@ function fromBase64Url(token: string): string | null {
 
 const isScore = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 100;
 
-function parseSounds(raw: unknown): Partial<Record<Sound, number>> | null {
+function parseSounds(raw: unknown, course: Course): Partial<Record<Sound, number>> | null {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
   const entries = Object.entries(raw);
-  const valid = entries.every(([k, v]) => (SOUNDS as readonly string[]).includes(k) && isScore(v));
+  const valid = entries.every(([k, v]) => (SOUNDS[course] as readonly string[]).includes(k) && isScore(v));
   return valid ? (Object.fromEntries(entries) as Partial<Record<Sound, number>>) : null;
 }
 
@@ -67,9 +68,11 @@ export function decodeChallenge(token: string): Challenge | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const r = raw as Record<string, unknown>;
   if (r.v !== 1 || typeof r.name !== 'string' || !isScore(r.score)) return null;
-  const sounds = parseSounds(r.sounds);
+  const course = r.course === undefined ? 'en' : COURSES.find((c) => c === r.course);
+  if (!course) return null;
+  const sounds = parseSounds(r.sounds, course);
   if (!sounds) return null;
-  return { v: 1, name: sanitizeName(r.name), score: r.score, sounds };
+  return { v: 1, name: sanitizeName(r.name), course, score: r.score, sounds };
 }
 
 export function challengeUrl(base: string, c: Challenge): string {

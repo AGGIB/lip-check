@@ -32,7 +32,7 @@ button {
 }
 
 :focus-visible {
-  outline: 3px solid var(--orange);
+  outline: 3px solid var(--focus);
   outline-offset: 3px;
 }
 
@@ -57,6 +57,11 @@ button {
   margin: 0 auto;
   background: var(--paper);
   overflow: hidden;
+}
+
+.device[data-course='es'] {
+  --course: var(--yellow);
+  --course-press: #f0ae00;
 }
 
 @media (min-width: 640px) {
@@ -84,6 +89,27 @@ button {
       0 0 0 10px #1c1612,
       0 40px 80px -30px rgba(28, 22, 18, 0.6);
   }
+}
+
+/* A screen that could not be shown */
+.broken {
+  display: grid;
+  gap: var(--space-4);
+  margin: auto 0;
+  padding: var(--space-5);
+}
+
+.broken__title,
+.broken p {
+  margin: 0;
+}
+
+.broken__title {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 1.75rem;
+  line-height: 1.08;
+  letter-spacing: -0.04em;
 }
 
 /* Shared buttons */
@@ -117,16 +143,11 @@ button {
 .btn--primary {
   width: 100%;
   color: var(--ink);
-  background: var(--orange);
-  box-shadow: 0 10px 24px -12px rgba(232, 90, 8, 0.9);
+  background: var(--course);
 }
 
 .btn--primary:hover:not(:disabled) {
-  background: #ff7a2b;
-}
-
-.btn--primary:active {
-  background: var(--orange-press);
+  background: var(--course-press);
 }
 
 .btn--ghost {

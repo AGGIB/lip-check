@@ -37,6 +37,7 @@ describe('pruneTake', () => {
     const crop = (id: number) => ({ id, close: () => closed.push(id) }) as unknown as ImageBitmap;
     const take: RecordedTake = {
       startedAt: 0,
+      audio: null,
       frames: Array.from({ length: 6 }, (_, i) => ({ t: i, level: 0, features: null, points: null, cropBox: null, crop: crop(i) })),
     };
     const pruned = pruneTake(take, [2, 3]);

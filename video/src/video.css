@@ -69,6 +69,43 @@ body {
   background: var(--orange);
 }
 
+.scene--yellow {
+  color: var(--ink);
+  background: var(--yellow);
+}
+
+/* Lines running behind type stop around the letters, the way contour lines part around a name on a map. The type is
+   drawn twice (Halo in kit.tsx): a copy in the ground's colour with a wide outline, then the type itself on top. */
+.halo {
+  isolation: isolate;
+}
+
+.halo--ground,
+.halo--ground * {
+  color: var(--halo) !important;
+}
+
+.halo--ground {
+  -webkit-text-stroke: var(--halo-width, 56px) var(--halo);
+  stroke-linejoin: round;
+}
+
+.halo--ground .line {
+  overflow: visible;
+}
+
+.scene--night {
+  --halo: var(--night);
+}
+
+.scene--orange {
+  --halo: var(--orange);
+}
+
+.scene--yellow {
+  --halo: var(--yellow);
+}
+
 /* A line of type that rises out of its own baseline. */
 .line {
   display: block;
@@ -89,9 +126,14 @@ body {
   line-height: 0.98;
 }
 
-/* The correction mark (CorrectionWord) with its strike and fix driven by --strike / --fix. */
+/* The correction mark (CorrectionWord) with its strike and fix driven by --strike / --fix. The strike is wiped on, not
+   dashed: with a non-scaling stroke a dash is measured in the path's own units and breaks on letters over ~100 px wide. */
+.video .cw .cw__strike {
+  clip-path: inset(-100% calc(-30% + var(--strike, 0) * 160%) -100% -30%);
+}
+
 .video .cw .cw__strike path {
-  stroke-dashoffset: var(--strike, 0);
+  stroke-dasharray: none;
 }
 
 .video .cw .cw__fix {
@@ -120,14 +162,8 @@ body {
   background: linear-gradient(90deg, rgba(21, 16, 13, 0.95) 0%, rgba(21, 16, 13, 0.74) 30%, rgba(21, 16, 13, 0) 58%);
 }
 
-.wash--orange {
-  background: linear-gradient(90deg, #ff6a13 0%, rgba(255, 106, 19, 0.92) 26%, rgba(255, 106, 19, 0) 54%);
-}
-
-.wash--night.wash--top {
-  background:
-    linear-gradient(180deg, rgba(21, 16, 13, 0.94) 0%, rgba(21, 16, 13, 0) 42%),
-    linear-gradient(0deg, rgba(21, 16, 13, 0.92) 0%, rgba(21, 16, 13, 0) 32%);
+.wash--paper {
+  background: linear-gradient(90deg, #fffaf4 0%, rgba(255, 250, 244, 0.94) 26%, rgba(255, 250, 244, 0) 54%);
 }
 
 /* Cold open: the word the learner thinks they said */
@@ -157,26 +193,24 @@ body {
 }
 
 .hook__bad {
-  color: #ff4f86;
+  color: #ff7da2;
 }
 
-/* Title card: the lockup sits in the box the tracking corners draw (TITLE_BOX in cold.tsx) */
+/* Title card: the poster. The mouth is above, its voice parts around the name. */
 .title__lockup {
   position: absolute;
-  top: 286px;
+  top: 600px;
   left: 0;
   right: 0;
   display: grid;
-  align-content: center;
   justify-content: center;
-  height: 380px;
 }
 
 .title__name {
   margin: 0;
   font-family: var(--font-display);
   font-weight: 800;
-  font-size: 232px;
+  font-size: 236px;
   line-height: 0.92;
   letter-spacing: -0.05em;
   white-space: nowrap;
@@ -184,20 +218,19 @@ body {
 
 .title__by {
   justify-self: end;
-  margin: 0 10px 0 0;
-  font-weight: 650;
+  margin: 0 12px 0 0;
+  font-weight: 700;
   font-size: 58px;
   letter-spacing: -0.02em;
-  color: var(--orange-press);
 }
 
 .title__tag {
   position: absolute;
-  top: calc(100% + 62px);
+  top: 956px;
   left: 0;
   right: 0;
   margin: 0;
-  font-weight: 600;
+  font-weight: 650;
   font-size: 46px;
   letter-spacing: -0.015em;
   text-align: center;
@@ -222,10 +255,10 @@ body {
   white-space: nowrap;
 }
 
-/* Room for Ё and Й above the caps */
+/* Room for Й above the caps */
 .cap__head .line {
-  padding-top: 0.14em;
-  margin-top: -0.14em;
+  padding-top: 0.26em;
+  margin-top: -0.26em;
 }
 
 .cap__fine {
@@ -237,6 +270,7 @@ body {
   font-weight: 500;
   font-size: 27px;
   line-height: 1.34;
+  text-wrap: pretty;
   color: rgba(28, 22, 18, 0.8);
 }
 
@@ -256,66 +290,6 @@ body {
   width: 430px;
 }
 
-/* Tracking corners */
-.brackets {
-  position: absolute;
-  z-index: 2;
-  pointer-events: none;
-}
-
-.brackets i {
-  position: absolute;
-  width: 46px;
-  height: 46px;
-  border: 0 solid currentColor;
-}
-
-.brackets i:nth-child(1) {
-  top: 0;
-  left: 0;
-  border-top-width: 6px;
-  border-left-width: 6px;
-}
-
-.brackets i:nth-child(2) {
-  top: 0;
-  right: 0;
-  border-top-width: 6px;
-  border-right-width: 6px;
-}
-
-.brackets i:nth-child(3) {
-  bottom: 0;
-  left: 0;
-  border-bottom-width: 6px;
-  border-left-width: 6px;
-}
-
-.brackets i:nth-child(4) {
-  right: 0;
-  bottom: 0;
-  border-right-width: 6px;
-  border-bottom-width: 6px;
-}
-
-.brackets__label {
-  position: absolute;
-  bottom: 100%;
-  left: 0;
-  margin-bottom: 14px;
-  padding: 7px 14px 8px;
-  font-weight: 650;
-  font-size: 25px;
-  line-height: 1;
-  white-space: nowrap;
-  background: currentColor;
-}
-
-.brackets__label b {
-  font-weight: inherit;
-  color: var(--night);
-}
-
 .tapring {
   position: absolute;
   z-index: 5;
@@ -325,7 +299,7 @@ body {
   pointer-events: none;
 }
 
-/* Reads: the numbers the tracker gives */
+/* Lips: the numbers the tracker gives */
 .stat {
   position: absolute;
   right: 110px;
@@ -363,127 +337,113 @@ body {
   color: var(--orange);
 }
 
-/* Macro: live measurements of the mouth */
-.readout {
+/* Ear: the spectrogram of the word on screen */
+.spectrum {
   position: absolute;
-  left: 114px;
+  left: 110px;
   bottom: 100px;
   z-index: 3;
-  display: flex;
-  gap: 60px;
-  margin: 0;
 }
 
-.readout div {
-  display: grid;
-  gap: 8px;
-  min-width: 190px;
+.spectrum canvas {
+  display: block;
 }
 
-.readout dt {
-  font-weight: 600;
-  font-size: 25px;
-  color: var(--night-ink-2);
-}
-
-.readout dd {
-  margin: 0;
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 58px;
-  line-height: 1;
-  letter-spacing: -0.04em;
-}
-
-/* Score */
-.bigscore {
+/* Spanish: the app's correction mark, poster size */
+.mark {
   position: absolute;
-  top: 58px;
-  right: 110px;
-  display: grid;
-  justify-items: end;
+  left: 106px;
+  bottom: 92px;
+  z-index: 3;
 }
 
-.bigscore__number {
-  margin: 0;
-  font-family: var(--font-display);
-  font-weight: 800;
-  font-size: 440px;
-  line-height: 0.88;
-  letter-spacing: -0.07em;
-  color: var(--orange);
-  transform-origin: 100% 50%;
-}
-
-.bigscore__tier {
-  margin: 0 8px 0 0;
-  font-family: var(--font-display);
+.mark__label,
+.mark__note {
+  margin: 0 0 0 8px;
   font-weight: 700;
-  font-size: 50px;
-  letter-spacing: -0.03em;
+  font-size: 46px;
+  letter-spacing: -0.015em;
 }
 
-.chips {
+.mark__note {
+  max-width: 1100px;
+  margin-top: 30px;
+  font-size: 40px;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+.video .mark .cw {
+  --cw-size: 250px;
+
+  margin-left: -8px;
+  padding-top: 0.42em;
+}
+
+.mark .cw__strike path {
+  stroke-width: 34;
+}
+
+.halo--ground .mark .cw__strike path {
+  stroke: var(--halo);
+  stroke-width: 84;
+}
+
+/* Practice: five words, then the card */
+.round {
   position: absolute;
-  right: 110px;
-  bottom: 100px;
-  display: flex;
-  gap: 22px;
+  top: 398px;
+  left: 800px;
+  display: grid;
+  gap: 16px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.chip2 {
-  display: grid;
-  grid-template-columns: auto auto;
-  align-items: baseline;
-  gap: 8px 44px;
-  min-width: 330px;
-  padding: 22px 28px 24px;
-  border-radius: 26px;
-  background: var(--night-2);
-}
-
-.chip2__word {
-  grid-area: 1 / 1;
+.round__word {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 370px;
+  padding: 16px 24px 18px;
+  border-radius: 24px;
   font-family: var(--font-display);
   font-weight: 800;
-  font-size: 48px;
-  line-height: 1;
-  letter-spacing: -0.04em;
+  font-size: 46px;
+  line-height: 1.1;
+  letter-spacing: -0.045em;
+  text-transform: uppercase;
 }
 
-.chip2__word b {
-  font-weight: inherit;
-  color: var(--orange);
-}
-
-.chip2__score {
-  grid-area: 1 / 2;
-  justify-self: end;
-  font-family: var(--font-display);
+.round__word b {
   font-weight: 700;
-  font-size: 48px;
-  line-height: 1;
-  letter-spacing: -0.04em;
+  font-size: 38px;
 }
 
-.chip2__row {
-  grid-area: 2 / 1 / 3 / 3;
-  font-weight: 650;
-  font-size: 27px;
+.round__word--almost {
+  background: var(--almost-poster);
 }
 
-.chip2--good .chip2__row {
-  color: #3ed69a;
+.round__word--good {
+  background: var(--good-poster);
 }
 
-.chip2--bad .chip2__row {
-  color: #ff5d8f;
+.round__card {
+  position: absolute;
+  top: 116px;
+  left: 1226px;
+  width: 632px;
 }
 
-/* Share: three moments of the app's 9:16 clip */
+.round__card canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 40px;
+}
+
+/* Cards and the story clip */
 .tiles {
   position: absolute;
   inset: 0;
@@ -492,10 +452,8 @@ body {
 .tile {
   position: absolute;
   overflow: clip;
-  border-radius: 30px;
-  box-shadow:
-    0 0 0 4px var(--ink),
-    0 60px 90px -40px rgba(28, 22, 18, 0.8);
+  border-radius: 36px;
+  box-shadow: 0 50px 90px -30px rgba(0, 0, 0, 0.75);
 }
 
 .tile canvas {
@@ -514,6 +472,7 @@ body {
 }
 
 .dare .challenge {
+  background: var(--paper);
   box-shadow: 0 26px 50px -28px rgba(28, 22, 18, 0.5);
 }
 
@@ -593,20 +552,16 @@ body {
   color: var(--ink-2);
 }
 
-/* Device */
-.device__art {
-  position: absolute;
-  transform-origin: 50% 50%;
-}
-
-.device__art canvas {
-  display: block;
-}
-
 /* Logo hit */
 .logo {
+  --halo-width: 92px;
+
   display: grid;
   place-items: center;
+}
+
+.logo .halo {
+  grid-area: 1 / 1;
 }
 
 .logo__lockup {
@@ -622,7 +577,6 @@ body {
   line-height: 0.92;
   letter-spacing: -0.05em;
   white-space: nowrap;
-  color: var(--paper);
 }
 
 .logo__by {

@@ -3,7 +3,11 @@ import { analytics } from '../analytics/track';
 import { FunnelScreen } from '../screens/FunnelScreen';
 import { IntroScreen } from '../screens/IntroScreen';
 import type { Challenge } from '../share/challenge';
+import { SOUND_SPEC, type Course, type Sound } from '../drills/drills';
+import { useProgress } from '../progress/useProgress';
+import { ErrorBoundary } from './ErrorBoundary';
 import { parseRoute, routeToHash, type Route } from './routes';
+import { useCourse } from './useCourse';
 
 // The camera test (MediaPipe, ~2/3 of the JS) loads on demand; the intro starts fetching it right away.
 const loadTestFlow = () => import('../screens/test/TestFlow');
@@ -22,8 +26,16 @@ function useHashRoute(): readonly [Route, (route: Route) => void] {
   return [route, navigate] as const;
 }
 
+function courseFor(route: Route, invited: Challenge | null, saved: Course): Course {
+  if (route.name === 'test') return route.course;
+  if (route.name === 'practice') return SOUND_SPEC[route.sound].course;
+  return invited?.course ?? saved;
+}
+
 export function App() {
   const [route, navigate] = useHashRoute();
+  const [savedCourse, setCourse] = useCourse();
+  const { progress, record } = useProgress();
   // A challenge opened from a friend's link follows the learner into the test and onto the final report.
   const [challenge, setChallenge] = useState<Challenge | null>(null);
   const trackedRoute = useRef<Route | null>(null);
@@ -38,28 +50,54 @@ export function App() {
     if (route.name === 'home' || route.name === 'challenge') analytics.track('intro_view');
   }, [route]);
 
-  const start = useCallback(() => {
-    analytics.track('start_click', { challenge: challenge !== null });
-    navigate({ name: 'test' });
-  }, [challenge, navigate]);
+  // On the intro an open challenge decides the language: the friend's score only means something in the same test.
+  const invited = route.name === 'challenge' ? route.challenge : challenge;
+  const course = courseFor(route, invited, savedCourse);
 
-  const goHome = useCallback(() => navigate({ name: 'home' }), [navigate]);
+  const start = useCallback(() => {
+    analytics.track('start_click', { course, challenge: invited !== null });
+    navigate({ name: 'test', course });
+  }, [course, invited, navigate]);
+
+  const practice = useCallback(
+    (sound: Sound) => {
+      analytics.track('practice_start', { sound });
+      navigate({ name: 'practice', sound });
+    },
+    [navigate],
+  );
+
+  const goHome = useCallback(() => {
+    setChallenge(null);
+    navigate({ name: 'home' });
+  }, [navigate]);
 
   useEffect(() => {
     void loadTestFlow(); // warm the chunk while the learner reads the intro
   }, []);
 
   return (
-    <main className="device">
-      {route.name === 'test' ? (
-        <Suspense fallback={<div className="stage" aria-busy="true" />}>
-          <TestFlow challenge={challenge} onExit={goHome} />
-        </Suspense>
-      ) : route.name === 'funnel' ? (
-        <FunnelScreen onBack={goHome} />
-      ) : (
-        <IntroScreen challenge={route.name === 'challenge' ? route.challenge : challenge} onStart={start} />
-      )}
+    <main className="device" data-course={course}>
+      <ErrorBoundary key={route.name}>
+        {route.name === 'test' || route.name === 'practice' ? (
+          <Suspense fallback={<div className="stage" aria-busy="true" />}>
+            <TestFlow
+              key={routeToHash(route)}
+              course={course}
+              practice={route.name === 'practice' ? route.sound : null}
+              challenge={route.name === 'test' && invited?.course === course ? invited : null}
+              progress={progress}
+              onScores={record}
+              onPractice={practice}
+              onExit={goHome}
+            />
+          </Suspense>
+        ) : route.name === 'funnel' ? (
+          <FunnelScreen onBack={goHome} />
+        ) : (
+          <IntroScreen course={course} progress={progress} challenge={invited} onCourse={setCourse} onStart={start} onPractice={practice} />
+        )}
+      </ErrorBoundary>
     </main>
   );
 }

@@ -1,48 +1,71 @@
-import { TEST_DRILLS, type Drill } from '../../src/drills/drills';
+import { PRACTICE, TEST_DRILLS, type Course, type Drill, type ErrorKind } from '../../src/drills/drills';
 import { STRINGS, format, type StringKey } from '../../src/i18n/strings';
 import type { TakeResult } from '../../src/lips/analyzeTake';
-import { accentScore, type AccentSummary } from '../../src/lips/scoring';
+import { accentScore } from '../../src/lips/scoring';
 import { buildClipContent } from '../../src/screens/final/clipContent';
-import { describeVerdict, rowLabel, type Verdict } from '../../src/screens/test/verdict';
+import { describeVerdict, personaFor, weakestSound, type Verdict } from '../../src/screens/test/verdict';
+import { cardPrint, cardWords, type CardContent } from '../../src/share/cardContent';
 import { clipScenes, type ClipScene } from '../../src/share/clipTimeline';
 import type { ClipContent } from '../../src/share/drawClip';
 import type { RecordedTake } from '../../src/tracking/takeRecorder';
 import type { Lang } from './copy';
 import type { Footage } from './footage';
+import type { Voice } from './voice';
 
 /**
- * The staged session the video shows. The verdicts are scripted (the demo is staged, see the README), but every
- * word on screen comes from the app's own code: describeVerdict, rowLabel, accentScore and the share-clip renderer.
+ * The staged session the video shows. The verdicts are scripted (the demo is staged, see the README), but every word on
+ * screen comes from the app's own code: describeVerdict, personaFor, the card and the share-clip renderers.
  *
- * The lips are real GRID frames picked to match each verdict: the "v" of "with v" for a W said as V, and the "v" of
- * "by v" for a clean V. TH gets no verdict, exactly as in the app: the shipped model does not judge it yet.
+ * The lips are real GRID frames picked to match each verdict: the "v" of "with v" for a W said as V, the "th" of "three"
+ * for TH, the "v" of "by v" for a clean V, the "w" of "white" for a clean W, the "oo" of "soon" for a round O.
  */
+export const FOOTAGE_IDS = ['s1_srwv3a', 's1_swbv3s', 's1_pwwy3s'] as const;
+type FootageId = (typeof FOOTAGE_IDS)[number];
+
 interface StagedTake {
-  readonly footage: string;
-  readonly status: TakeResult['status'];
-  readonly reason?: TakeResult['reason'];
-  readonly errorKind?: TakeResult['errorKind'];
-  readonly produced: TakeResult['produced'];
+  readonly footage: FootageId;
+  readonly key: number;
   readonly score: number;
-  readonly window: readonly [number, number];
-  readonly keyFrameIndex: number;
+  /** Missing = said right. */
+  readonly errorKind?: ErrorKind;
 }
 
-export const FOOTAGE_IDS = ['s1_srwv3a', 's1_swbv3s'] as const;
-export type FootageId = (typeof FOOTAGE_IDS)[number];
+const V_FOR_W: StagedTake = { footage: 's1_srwv3a', key: 31, score: 24, errorKind: 'wAsV' };
 
-const STAGED: readonly StagedTake[] = [
-  { footage: 's1_srwv3a', status: 'mistake', errorKind: 'wAsV', produced: 'lipTeeth', score: 31, window: [24, 35], keyFrameIndex: 31 },
-  { footage: 's1_srwv3a', status: 'unclear', reason: 'notJudged', produced: null, score: 0, window: [32, 42], keyFrameIndex: 37 },
-  { footage: 's1_swbv3s', status: 'ok', produced: 'lipTeeth', score: 88, window: [26, 37], keyFrameIndex: 33 },
+/** The learner: VELL, SINK, a clean VERY. */
+const LEARNER: readonly StagedTake[] = [
+  V_FOR_W,
+  { footage: 's1_srwv3a', key: 36, score: 38, errorKind: 'thAsS' },
+  { footage: 's1_swbv3s', key: 33, score: 88 },
 ];
 
-/** The friend who opens the challenge link: a clean W and a W for a V, 74 in total. */
-const FRIEND: readonly Pick<StagedTake, 'status' | 'reason' | 'errorKind' | 'produced' | 'score'>[] = [
-  { status: 'ok', produced: 'round', score: 92 },
-  { status: 'unclear', reason: 'notJudged', produced: null, score: 0 },
-  { status: 'mistake', errorKind: 'vAsW', produced: 'round', score: 55 },
+/** The friend who opens the challenge: a clean W, a near miss on TH, a clean V. */
+const FRIEND: readonly StagedTake[] = [
+  { footage: 's1_pwwy3s', key: 23, score: 92 },
+  { footage: 's1_pwwy3s', key: 37, score: 58, errorKind: 'notEnough' },
+  { footage: 's1_swbv3s', key: 33, score: 84 },
 ];
+
+/** The same learner in Spanish: a clean VINO, JOLA, AMIGA. */
+const SPANISH: readonly StagedTake[] = [
+  { footage: 's1_swbv3s', key: 28, score: 90 },
+  { footage: 's1_pwwy3s', key: 46, score: 31, errorKind: 'hAsX' },
+  { footage: 's1_srwv3a', key: 44, score: 36, errorKind: 'oAsA' },
+];
+
+/** Five words of W after the check: it comes back word by word. */
+const ROUND: readonly StagedTake[] = [
+  { footage: 's1_pwwy3s', key: 22, score: 52, errorKind: 'notEnough' },
+  { footage: 's1_pwwy3s', key: 22, score: 64, errorKind: 'notEnough' },
+  { footage: 's1_pwwy3s', key: 23, score: 84 },
+  { footage: 's1_pwwy3s', key: 23, score: 91 },
+  { footage: 's1_pwwy3s', key: 23, score: 95 },
+];
+
+/** Frames around the judged moment that the share clip replays. */
+const WINDOW = { before: 7, after: 4 } as const;
+/** Where the product lives; the page that renders the video runs on localhost. */
+const HOST = 'lip-check.vercel.app';
 
 export interface SessionWord {
   readonly drill: Drill;
@@ -50,91 +73,111 @@ export interface SessionWord {
   readonly verdict: Verdict;
   readonly take: RecordedTake;
   readonly footage: Footage;
-  /** Short verdict as the final screen prints it: "sounds like vell", "clean". */
-  readonly row: string;
 }
 
-export interface FriendRow {
-  readonly drill: Drill;
-  readonly tone: 'good' | 'bad' | 'neutral';
-  readonly row: string;
-  readonly score: number;
+export interface Round {
+  readonly words: readonly SessionWord[];
+  readonly card: CardContent;
 }
 
 export interface Session {
-  readonly words: readonly SessionWord[];
-  readonly summary: AccentSummary;
-  readonly friend: { readonly rows: readonly FriendRow[]; readonly summary: AccentSummary };
+  readonly voice: Voice;
+  readonly footage: ReadonlyMap<string, Footage>;
+  readonly learner: Round;
+  readonly friend: Round;
+  readonly spanish: Round;
+  readonly practice: Round;
   readonly clip: ClipContent;
   readonly clipScenes: readonly ClipScene[];
 }
 
-function resultFor(drill: Drill, staged: StagedTake): TakeResult {
+function resultFor(drill: Drill, { key, score, errorKind }: StagedTake): TakeResult {
+  const ok = errorKind === undefined;
   return {
-    status: staged.status,
+    status: ok ? 'ok' : 'mistake',
     drillId: drill.id,
     expected: drill.target,
-    produced: staged.produced,
-    pExpected: staged.status === 'ok' ? 0.97 : 0.12,
-    pError: staged.status === 'ok' ? 0.01 : 0.8,
-    errorKind: staged.errorKind,
-    reason: staged.reason,
-    score: staged.score,
-    keyFrameIndex: staged.keyFrameIndex,
+    produced: ok ? drill.target : null,
+    pExpected: ok ? 0.97 : 0.12,
+    pError: ok ? 0.03 : 0.88,
+    ...(ok ? {} : { errorKind }),
+    score,
+    keyFrameIndex: key,
     onset: null,
-    window: staged.window,
+    window: [key - WINDOW.before, key + WINDOW.after],
   };
 }
 
-const TIER_KEY = { native: 'final.tier.native', close: 'final.tier.close', accent: 'final.tier.accent', strong: 'final.tier.strong' } as const;
+const averageScore = (staged: readonly StagedTake[]): number => Math.round(staged.reduce((sum, s) => sum + s.score, 0) / staged.length);
 
-export function buildSession(lang: Lang, footage: ReadonlyMap<string, Footage>): Session {
+export function buildSession(lang: Lang, footage: ReadonlyMap<string, Footage>, voice: Voice): Session {
   const t = (key: StringKey, vars?: Readonly<Record<string, string | number>>): string => format(STRINGS[lang][key], vars);
-  const words = TEST_DRILLS.map((drill, i): SessionWord => {
-    const staged = STAGED[i];
-    const clip = staged ? footage.get(staged.footage) : undefined;
-    if (!staged || !clip) throw new Error(`no staged take for ${drill.word}`);
-    const result = resultFor(drill, staged);
-    const label = rowLabel(result);
+
+  const judge = (drills: readonly Drill[], staged: readonly StagedTake[]): readonly SessionWord[] =>
+    drills.map((drill, i) => {
+      const take = staged[i];
+      const clip = take ? footage.get(take.footage) : undefined;
+      if (!take || !clip) throw new Error(`no staged take for ${drill.word}`);
+      const result = resultFor(drill, take);
+      return { drill, result, verdict: describeVerdict(drill, result), take: { frames: clip.frames, startedAt: 0, audio: voice.audio }, footage: clip };
+    });
+  const takesOf = (words: readonly SessionWord[]): ReadonlyMap<number, RecordedTake> => new Map(words.map((w, i) => [i, w.take]));
+
+  const check = (course: Course, staged: readonly StagedTake[]): Round => {
+    const drills = TEST_DRILLS[course];
+    const words = judge(drills, staged);
+    const results = words.map((w) => w.result);
+    const persona = personaFor(course, drills, results);
+    const weak = drills.findIndex((d) => d.sound === weakestSound(drills, results));
     return {
-      drill,
-      result,
-      verdict: describeVerdict(drill, result),
-      take: { frames: clip.frames, startedAt: 0 },
-      footage: clip,
-      row: t(label.key, label.vars),
+      words,
+      card: {
+        course,
+        score: accentScore(results).score,
+        before: null,
+        headline: t(persona.name),
+        quote: persona.quote,
+        words: cardWords(drills, results),
+        print: cardPrint(drills, results, takesOf(words), weak),
+        brand: t('clip.brand'),
+        courseName: t(`course.${course}`),
+        host: HOST,
+      },
     };
-  });
-  const summary = accentScore(words.map((w) => w.result));
-  const clip = buildClipContent(
-    TEST_DRILLS,
-    words.map((w) => w.result),
-    new Map(words.map((w, i) => [i, w.take])),
-    summary.score,
-    {
-      title: t('clip.title'),
-      tier: t(TIER_KEY[summary.tier]),
-      outOf: t('final.outOf'),
-      cta: t('clip.cta'),
-      brand: t('final.shareTitle'),
-      store: t('clip.store'),
-      progress: TEST_DRILLS.map((_, i) => t('word.progress', { i: i + 1, n: TEST_DRILLS.length })),
-    },
-    (label) => t(label.key, label.vars),
-  );
-  const friendResults = TEST_DRILLS.map((drill, i) => {
-    const staged = FRIEND[i];
-    if (!staged) throw new Error(`no friend result for ${drill.word}`);
-    return resultFor(drill, { ...staged, footage: '', window: [0, -1], keyFrameIndex: -1 });
-  });
-  const friend = {
-    rows: TEST_DRILLS.map((drill, i): FriendRow => {
-      const result = friendResults[i] as TakeResult;
-      const label = rowLabel(result);
-      const tone = result.status === 'ok' ? 'good' : result.status === 'mistake' ? 'bad' : 'neutral';
-      return { drill, tone, row: t(label.key, label.vars), score: result.score };
-    }),
-    summary: accentScore(friendResults),
   };
-  return { words, summary, friend, clip, clipScenes: clipScenes(TEST_DRILLS.length) };
+
+  const practice = (): Round => {
+    const drills = PRACTICE.W;
+    const words = judge(drills, ROUND);
+    const results = words.map((w) => w.result);
+    return {
+      words,
+      card: {
+        course: 'en',
+        score: averageScore(ROUND),
+        before: V_FOR_W.score,
+        headline: t('done.title.up'),
+        quote: '',
+        words: cardWords(drills, results),
+        print: cardPrint(drills, results, takesOf(words), drills.length - 1),
+        brand: t('clip.brand'),
+        courseName: `${t('course.en')}, W`,
+        host: HOST,
+      },
+    };
+  };
+
+  const learner = check('en', LEARNER);
+  const labels = { title: t('clip.title'), cta: t('clip.cta'), store: t('clip.store') };
+  const clip = buildClipContent(TEST_DRILLS.en, learner.words.map((w) => w.result), takesOf(learner.words), learner.card, labels, (label) => t(label.key, label.vars));
+  return {
+    voice,
+    footage,
+    learner,
+    friend: check('en', FRIEND),
+    spanish: check('es', SPANISH),
+    practice: practice(),
+    clip,
+    clipScenes: clipScenes(TEST_DRILLS.en.length),
+  };
 }

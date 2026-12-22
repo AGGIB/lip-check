@@ -18,14 +18,14 @@ interface Scored {
 const clamp = (v: number, lo = 0, hi = 100): number => Math.min(hi, Math.max(lo, v));
 
 /**
- * 0–100 for one word. Ranges are deliberately separated so the number matches the verdict:
- * correct 60–100, a typical substitution 15–55, "not enough" lip movement 30–40, unclear 0 (not counted).
+ * 0–100 for one word judged by the lips alone. Same bands as judge/decide.ts, so the number never contradicts the
+ * words: clean 72–100, almost 48–64, a typical substitution 12–40, unclear 0 (not counted).
  */
 export function wordScore(status: TakeStatus, errorKind: ErrorKind | undefined, pExpected: number, pError: number): number {
   if (status === 'unclear') return 0;
-  if (status === 'ok') return Math.round(clamp(60 + 80 * (pExpected - 0.5)));
-  if (errorKind === 'notEnough') return Math.round(clamp(30 + 40 * pExpected, 30, 40));
-  return Math.round(clamp(15 + 30 * (1 - pError) + 10 * pExpected, 15, 55));
+  if (status === 'ok') return Math.round(clamp(72 + 56 * (pExpected - 0.5), 72));
+  if (errorKind === 'notEnough') return Math.round(clamp(48 + 40 * pExpected, 48, 64));
+  return Math.round(clamp(12 + 28 * (1 - pError) + 10 * pExpected, 12, 40));
 }
 
 export function tierFor(score: number): Tier {

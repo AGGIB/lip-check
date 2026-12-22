@@ -1,8 +1,15 @@
 :root {
+  /* Keyboard focus ring: dark on light surfaces, light over the camera */
+  --focus: var(--ink);
+
   /* Oki brand + semantic colours */
   --orange: #ff6a13;
   --orange-press: #e85a08;
   --orange-tint: #ffe6d5;
+  --yellow: #ffc21a;
+  /* The language being learned sets the colour of its posters; .device[data-course] overrides this. */
+  --course: var(--orange);
+  --course-press: var(--orange-press);
   --paper: #fffaf4;
   --paper-2: #f7ede2;
   --ink: #1c1612;
@@ -16,6 +23,9 @@
   --good-tint: #dcf5e8;
   --bad: #d61f57; /* substitution — readable as text on paper */
   --bad-tint: #fce4eb;
+  --good-poster: #4fd896; /* verdict sheets: ink text on a loud colour */
+  --bad-poster: #ff7da2;
+  --almost-poster: #ffd257;
   --good-ink: #07734a; /* green text on paper (AA) */
   --bad-ink: #b0144a; /* red text on tints (AA) */
 

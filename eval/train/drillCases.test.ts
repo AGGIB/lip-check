@@ -20,14 +20,14 @@ describe('drillCases', () => {
   it('turns a W-word into a correct "well" and a "wery" for the V drill', () => {
     const white = cases.filter((c) => c.word === 'white');
     expect(white.map((c) => [c.drillId, c.expect])).toEqual([
-      ['well', 'ok'],
-      ['very', 'vAsW'],
+      ['en-well', 'ok'],
+      ['en-very', 'vAsW'],
     ]);
     expect(white.every((c) => c.onsetMs === 400 && !c.contaminated)).toBe(true);
   });
 
   it('turns "three" into a correct TH', () => {
-    expect(cases.filter((c) => c.word === 'three').map((c) => [c.drillId, c.expect])).toEqual([['think', 'ok']]);
+    expect(cases.filter((c) => c.word === 'three').map((c) => [c.drillId, c.expect])).toEqual([['en-think', 'ok']]);
   });
 
   it('marks a case as contaminated when the previous word ends with a shape the drill looks for', () => {
@@ -60,23 +60,23 @@ describe('outcomeOf', () => {
 describe('summarize', () => {
   it('counts outcomes per drill and expectation and scores the share judged right', () => {
     const groups = summarize([
-      { speaker: 's1', drillId: 'well', expect: 'ok', outcome: 'ok' },
-      { speaker: 's1', drillId: 'well', expect: 'ok', outcome: 'wAsV' },
-      { speaker: 's1', drillId: 'very', expect: 'vAsW', outcome: 'vAsW' },
+      { speaker: 's1', drillId: 'en-well', expect: 'ok', outcome: 'ok' },
+      { speaker: 's1', drillId: 'en-well', expect: 'ok', outcome: 'wAsV' },
+      { speaker: 's1', drillId: 'en-very', expect: 'vAsW', outcome: 'vAsW' },
     ]);
     expect(groups).toHaveLength(2);
-    expect(groups[0]).toMatchObject({ drillId: 'well', expect: 'ok', n: 2, correct: 0.5 });
+    expect(groups[0]).toMatchObject({ drillId: 'en-well', expect: 'ok', n: 2, correct: 0.5 });
     expect(groups[0]?.counts.wAsV).toBe(1);
     expect(verdictScore(groups)).toBeCloseTo(0.75);
   });
 
   it('counts a confident verdict other than the expected one as wrong, and "unclear" as neither', () => {
     const groups = summarize([
-      { speaker: 's1', drillId: 'think', expect: 'thAsS', outcome: 'thAsS' },
-      { speaker: 's1', drillId: 'think', expect: 'thAsS', outcome: 'ok' },
-      { speaker: 's1', drillId: 'think', expect: 'thAsS', outcome: 'thAsF' },
-      { speaker: 's1', drillId: 'think', expect: 'thAsS', outcome: 'unclear' },
-      { speaker: 's1', drillId: 'very', expect: 'ok', outcome: 'notEnough' },
+      { speaker: 's1', drillId: 'en-think', expect: 'thAsS', outcome: 'thAsS' },
+      { speaker: 's1', drillId: 'en-think', expect: 'thAsS', outcome: 'ok' },
+      { speaker: 's1', drillId: 'en-think', expect: 'thAsS', outcome: 'thAsF' },
+      { speaker: 's1', drillId: 'en-think', expect: 'thAsS', outcome: 'unclear' },
+      { speaker: 's1', drillId: 'en-very', expect: 'ok', outcome: 'notEnough' },
     ]);
     expect(groups[0]).toMatchObject({ n: 4, correct: 0.25, wrong: 0.5 });
     expect(groups[1]).toMatchObject({ n: 1, correct: 0, wrong: 1 });
@@ -88,8 +88,8 @@ describe('summarize', () => {
   it('makes a verdict worth showing only when it is right more than two times out of three', () => {
     const row = (right: number, wrong: number) =>
       summarize([
-        ...Array.from({ length: right }, () => ({ speaker: 's1', drillId: 'well', expect: 'ok' as const, outcome: 'ok' as const })),
-        ...Array.from({ length: wrong }, () => ({ speaker: 's1', drillId: 'well', expect: 'ok' as const, outcome: 'wAsV' as const })),
+        ...Array.from({ length: right }, () => ({ speaker: 's1', drillId: 'en-well', expect: 'ok' as const, outcome: 'ok' as const })),
+        ...Array.from({ length: wrong }, () => ({ speaker: 's1', drillId: 'en-well', expect: 'ok' as const, outcome: 'wAsV' as const })),
       ]);
     expect(netVerdictScore(row(2, 1))).toBeCloseTo(0); // as good as answering "try again"
     expect(netVerdictScore(row(3, 1))).toBeGreaterThan(0);

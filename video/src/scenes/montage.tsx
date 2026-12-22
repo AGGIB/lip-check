@@ -1,33 +1,49 @@
-import { HalftoneFace, mouthReadout } from '../canvases';
+import { CorrectionWord } from '../../../src/components/CorrectionWord';
+import { SPEECH_OF } from '../../../src/render/speaking';
+import { HalftoneFace } from '../canvases';
 import { ui } from '../copy';
 import { easeInOutCubic, easeOutBack, easeOutCubic, easeOutExpo, enter, lerp, progress } from '../motion';
 import { Phone } from '../phone/Phone';
 import { WordStage, type StageState } from '../phone/screens';
-import { Brackets, CapHead } from './kit';
-import { cleanWord, FRAME, LOOKS, mistakeWord, pushIn, type ShotProps } from './shot';
-
-const TIER_KEY = { native: 'final.tier.native', close: 'final.tier.close', accent: 'final.tier.accent', strong: 'final.tier.strong' } as const;
+import { Card, SpeakingPrint, Spectrum, TrackedPrint } from '../prints';
+import { CapHead, Halo, shake } from './kit';
+import { COLORS, FRAME, heardSoFar, LOOKS, mistakeWord, pushIn, type ShotProps } from './shot';
+import type { CSSProperties } from 'react';
 
 /** The phone in the product shots: right of centre, the heading keeps the left. */
 const PHONE_AT = { x: 1360, y: 548, scale: 1.15 } as const;
 /** The verdict sheet with the correction made: the state every later product shot starts from. */
-const JUDGED: StageState = { footageAt: 1.3, recording: false, recordingFor: 0, tap: null, sheet: 1, strike: 1, fix: 1 };
+const JUDGED: StageState = { footageAt: 1.3, voice: null, recordingFor: 0, tap: null, sheet: 1, strike: 1, fix: 1 };
 
-/** Where in the clip the "reads your lips" shot starts (seconds). */
-const READS_FROM = 0.3;
+/** Where in the clip the "watches your lips" shot starts (seconds). */
+const LIPS_FROM = 0.3;
 
-/** "Reads your lips": the whole face as dots, and the 478 tracked points landing on it. */
-export function Reads({ t, copy, session }: ShotProps) {
+/** "Watches your lips": the whole face as print dots, the 478 tracked points landing on it, the lips as contour lines. */
+export function Lips({ t, copy, session }: ShotProps) {
   const { footage } = mistakeWord(session);
   const found = easeOutCubic(progress(t, 0.15, 1.1));
-  const seconds = READS_FROM + t * 0.25;
+  const seconds = LIPS_FROM + t * 0.25;
   return (
-    <div className="scene scene--orange">
+    <div className="scene scene--paper">
       <div className="bleed">
-        <HalftoneFace footage={footage} seconds={seconds} width={FRAME.w} height={FRAME.h} zoom={pushIn(footage, 6.3, READS_FROM, seconds, 0.004)} mouthX={0.66} mouthY={0.58} look={LOOKS.poster} cell={14} mesh={found} contour={enter(t, 1.0, 0.3)} />
+        <HalftoneFace
+          footage={footage}
+          seconds={seconds}
+          width={FRAME.w}
+          height={FRAME.h}
+          zoom={pushIn(footage, 5.6, LIPS_FROM, seconds, 0.004)}
+          mouthX={0.66}
+          mouthY={0.6}
+          look={LOOKS.print}
+          cell={14}
+          mesh={found}
+          meshColor={COLORS.orange}
+          contour={enter(t, 0.9, 0.3)}
+          lineColor={COLORS.orange}
+        />
       </div>
-      <div className="wash wash--orange" />
-      <CapHead t={t} lines={copy.reads.head} fine={copy.reads.fine} fineAt="below" />
+      <div className="wash wash--paper" />
+      <CapHead t={t} lines={copy.lips.head} fine={copy.lips.fine} fineAt="below" />
       <dl className="stat" style={{ opacity: enter(t, 0.2, 0.3) }}>
         <div>
           <dt>{Math.round(478 * found)}</dt>
@@ -42,49 +58,37 @@ export function Reads({ t, copy, session }: ShotProps) {
   );
 }
 
-/** The macro shot's framing: the mouth right of centre, clear of the heading and the readout. */
-const MACRO = { zoom: 2.2, x: 0.66, y: 0.55, from: 1.14 } as const;
+/** "white" in the GRID clip: the lips on screen and the voice around them are the same moment of the same recording. */
+const WHITE = { footage: 's1_pwwy3s', from: 0.82, to: 1.17 } as const;
+const EAR = { width: FRAME.w, height: FRAME.h, x: 1310, y: 540, half: 236, rings: 22, gap: 0.1, swing: 3, look: { line: COLORS.orange, cavity: COLORS.night, width: 5, far: 0.2 } } as const;
 
-/** "Frame by frame": the lips in slow motion through the sound, with real measurements of the tracked mouth. */
-export function Macro({ t, copy, session }: ShotProps) {
-  const { footage } = mistakeWord(session);
-  const seconds = MACRO.from + t * 0.11;
-  const zoom = pushIn(footage, MACRO.zoom, MACRO.from, seconds, 0.012);
-  const mouth = FRAME.w / zoom;
-  const readout = mouthReadout(footage, seconds);
+/** "Hears the sound": the word as the listening model gets it, and the same voice bending the lines around the lips. */
+export function Ear({ t, copy, session }: ShotProps) {
+  const heard = progress(t, 0.15, 1.45);
+  const footage = session.footage.get(WHITE.footage);
+  if (!footage) throw new Error(`no footage ${WHITE.footage}`);
   return (
     <div className="scene scene--night">
       <div className="bleed">
-        <HalftoneFace footage={footage} seconds={seconds} width={FRAME.w} height={FRAME.h} zoom={zoom} mouthX={MACRO.x} mouthY={MACRO.y} look={LOOKS.ember} cell={20} contour={1} />
+        <TrackedPrint {...EAR} footage={footage} seconds={lerp(WHITE.from, WHITE.to, heard)} voice={heardSoFar(session, heard)} />
       </div>
-      <div className="wash wash--night wash--top" />
-      <Brackets x={FRAME.w * MACRO.x - mouth * 0.6} y={FRAME.h * MACRO.y - mouth * 0.31} w={mouth * 1.2} h={mouth * 0.62} lock={enter(t, 0.1, 0.5)} />
-      <CapHead t={t} lines={copy.macro.head} fine={copy.macro.fine} tone="light" fineAt="across" />
-      <dl className="readout" style={{ opacity: enter(t, 0.25, 0.3) }}>
-        <div>
-          <dt>{copy.frame}</dt>
-          <dd>{String(Math.floor(seconds * footage.fps)).padStart(3, '0')}</dd>
-        </div>
-        <div>
-          <dt>{copy.width}</dt>
-          <dd>{(readout?.width ?? 1).toFixed(2)}</dd>
-        </div>
-        <div>
-          <dt>{copy.opening}</dt>
-          <dd>{(readout?.opening ?? 0).toFixed(2)}</dd>
-        </div>
-      </dl>
+      <CapHead t={t} lines={copy.ear.head} fine={copy.ear.fine} tone="light" fineAt="across" halo />
+      <div className="spectrum">
+        <Spectrum rows={session.voice.spectrum} heard={heard} width={720} height={432} color={COLORS.paper} rest="#4A3A30" />
+      </div>
     </div>
   );
 }
 
-/** "Say one word": the app as it is, recording WELL. */
+/** "Say one word": the app as it is, with the shape to copy, then recording WELL. */
 export function Record({ t, copy, session }: ShotProps) {
   const word = mistakeWord(session);
-  const tapAt = 0.3;
+  const tapAt = 0.5;
+  const recording = t >= tapAt + 0.08;
+  const said = progress(t, tapAt + 0.08, 1.2);
   const state: StageState = {
-    footageAt: lerp(0.8, 1.32, progress(t, tapAt, 1.7 - tapAt)),
-    recording: t >= tapAt + 0.08,
+    footageAt: lerp(0.8, 1.32, progress(t, tapAt, 1.8 - tapAt)),
+    voice: recording ? heardSoFar(session, said) : null,
     recordingFor: Math.max(0, t - tapAt - 0.08),
     tap: t >= tapAt && t < tapAt + 0.45 ? progress(t, tapAt, 0.45) : null,
     sheet: 0,
@@ -114,7 +118,7 @@ export function Verdict({ t, copy, session }: ShotProps) {
   return (
     <div className="scene scene--paper">
       <CapHead t={t} lines={copy.verdict.head} fine={copy.verdict.fine} fineAt="below" />
-      <Phone {...PHONE_AT} scale={lerp(PHONE_AT.scale, 1.95, push)} origin="50% 50%">
+      <Phone {...PHONE_AT} y={PHONE_AT.y + 30 * push} scale={lerp(PHONE_AT.scale, 1.9, push)} origin="50% 42%">
         <WordStage word={word} state={state} />
       </Phone>
     </div>
@@ -122,7 +126,7 @@ export function Verdict({ t, copy, session }: ShotProps) {
 }
 
 /** The proof shot pushes in on the two evidence tiles of the verdict sheet; the phone moves right to clear the heading. */
-const PROOF = { x: 1430, scale: 2.7, origin: '50% 55.2%' } as const;
+const PROOF = { x: 1430, y: 584, scale: 2.5, origin: '50% 58%' } as const;
 
 /** "Shows the proof": tight on the evidence, the learner's lips beside the shape the sound needs. */
 export function Proof({ t, copy, session }: ShotProps) {
@@ -130,57 +134,73 @@ export function Proof({ t, copy, session }: ShotProps) {
   return (
     <div className="scene scene--paper">
       <CapHead t={t} lines={copy.proof.head} fine={copy.proof.fine} fineAt="below" />
-      <Phone {...PHONE_AT} x={PROOF.x} scale={PROOF.scale + 0.12 * (t / 2)} origin={PROOF.origin}>
+      <Phone {...PHONE_AT} x={PROOF.x} y={PROOF.y} scale={PROOF.scale + 0.12 * (t / 1.5)} origin={PROOF.origin}>
         <WordStage word={word} state={JUDGED} />
       </Phone>
     </div>
   );
 }
 
-/** "And what you nail": a clean V gets its green mark. */
-export function Clean({ t, copy, session }: ShotProps) {
-  const word = cleanWord(session);
-  const state: StageState = { ...JUDGED, footageAt: 1.36, sheet: easeOutExpo(progress(t, 0, 0.4)) };
+const SPANISH_PRINT = { width: FRAME.w, height: FRAME.h, x: 1400, y: 430, half: 236, rings: 24, gap: 0.11, swing: 1.3, look: { line: COLORS.ink, cavity: COLORS.ink, width: 5, far: 0.6 } } as const;
+/** JOLA for three beats, then AMIGA for three (seconds). */
+const SECOND_WORD_AT = 1.5;
+
+/** "Now in Spanish": the yellow course. A silent H that was breathed, then an O that turned a friend into a girl. */
+export function Spanish({ t, copy, lang, session }: ShotProps) {
+  const second = t >= SECOND_WORD_AT;
+  const local = second ? t - SECOND_WORD_AT : t;
+  const sound = second ? 'O' : 'H';
+  const word = session.spanish.words.find((w) => w.drill.sound === sound);
+  const correction = word?.verdict.correction;
+  if (!word || !correction) throw new Error(`no staged Spanish mistake for ${sound}`);
+  const { means, body } = word.verdict;
+  const note = means ? ui(lang, 'res.means', { word: means.word, meaning: means.meaning[lang] }) : ui(lang, body);
+  const jolt = shake(local, 0, second ? 20 : 0);
+  const marks = { '--strike': 1 - easeOutCubic(progress(local, 0.42, 0.25)), '--fix': easeOutBack(progress(local, 0.62, 0.35)) } as CSSProperties;
   return (
-    <div className="scene scene--paper">
-      <CapHead t={t} lines={copy.clean.head} fine={copy.clean.fine} fineAt="below" />
-      <Phone {...PHONE_AT} scale={1.7 + 0.08 * (t / 1.5)} origin="50% 58%">
-        <WordStage word={word} state={state} />
-      </Phone>
+    <div className="scene scene--yellow">
+      <div className="bleed">
+        <SpeakingPrint {...SPANISH_PRINT} speech={SPEECH_OF[sound]} ms={second ? 900 + local * 600 : 300 + local * 800} />
+      </div>
+      <CapHead t={t} lines={copy.spanish.head} halo />
+      <Halo>
+        <div className="mark" style={{ ...marks, transform: `translate(${jolt.x}px, ${jolt.y}px)` }}>
+          <p className="mark__label">{ui(lang, 'res.heard')}</p>
+          <CorrectionWord {...correction} tone="inverse" label={word.drill.word} />
+          <p className="mark__note" style={{ opacity: enter(local, 0.6, 0.3) }}>
+            {note}
+          </p>
+        </div>
+      </Halo>
     </div>
   );
 }
 
-/** "One accent score": the number counts up, with the judged words that made it. */
-export function Score({ t, copy, lang, session }: ShotProps) {
-  const count = easeOutCubic(progress(t, 0.12, 0.9));
-  const judged = session.words.filter((w) => w.result.status !== 'unclear');
+const ROUND = { firstAt: 0.25, step: 0.25, cardAt: 1.45 } as const;
+
+/** "Fix it in 5 words": the round ticks by on the beat, then the card with the old score struck out. */
+export function Practice({ t, copy, session }: ShotProps) {
+  const { words, card } = session.practice;
+  const up = enter(t, ROUND.cardAt, 0.6);
   return (
-    <div className="scene scene--night">
-      <CapHead t={t} lines={copy.score.head} fine={copy.score.fine} tone="light" fineAt="below" />
-      <div className="bigscore">
-        <p className="bigscore__number" style={{ transform: `scale(${1.12 - 0.12 * count})` }}>
-          {Math.round(session.summary.score * count)}
-        </p>
-        <p className="bigscore__tier" style={{ opacity: enter(t, 1.0, 0.3) }}>
-          {ui(lang, TIER_KEY[session.summary.tier])}
-        </p>
-      </div>
-      <ol className="chips">
-        {judged.map((w, i) => {
-          const p = enter(t, 0.5 + i * 0.18, 0.45);
+    <div className="scene scene--paper">
+      <CapHead t={t} lines={copy.practice.head} fine={copy.practice.fine} fineAt="below" />
+      <ol className="round">
+        {words.map(({ drill, result }, i) => {
+          const at = ROUND.firstAt + i * ROUND.step;
+          const p = enter(t, at, 0.35);
+          const tone = result.status === 'ok' ? 'good' : 'almost';
           return (
-            <li key={w.drill.id} className={`chip2 chip2--${w.verdict.tone}`} style={{ opacity: p, transform: `translateY(${(1 - p) * 40}px)` }}>
-              <span className="chip2__word">
-                <b>{w.drill.word.slice(0, w.drill.soundLetters)}</b>
-                {w.drill.word.slice(w.drill.soundLetters)}
-              </span>
-              <span className="chip2__row">{w.row}</span>
-              <span className="chip2__score">{w.result.score}</span>
+            <li key={drill.id} className={`round__word round__word--${tone}`} style={{ opacity: p, transform: `translateX(${(1 - p) * 60}px)` }}>
+              <span>{drill.word}</span>
+              <b>{result.score}</b>
             </li>
           );
         })}
       </ol>
+      <div className="round__card" style={{ transform: `translateY(${(1 - up) * 1000}px) rotate(${3 + 5 * (1 - up)}deg)` }}>
+        <Card card={card} reveal={progress(t, ROUND.cardAt + 0.1, 0.9)} />
+      </div>
     </div>
   );
 }

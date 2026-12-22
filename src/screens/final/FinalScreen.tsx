@@ -1,113 +1,85 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { analytics } from '../../analytics/track';
 import { useOnce } from '../../app/useOnce';
 import { TopBar } from '../../components/TopBar';
-import type { Drill } from '../../drills/drills';
+import { SOUND_LABEL, type Course, type Drill, type Sound } from '../../drills/drills';
 import { useI18n } from '../../i18n/I18n';
 import type { StringKey } from '../../i18n/strings';
 import type { TakeResult } from '../../lips/analyzeTake';
-import { accentScore, type Tier } from '../../lips/scoring';
-import type { Challenge } from '../../share/challenge';
+import { accentScore } from '../../lips/scoring';
+import { cardPrint, cardWords, type CardContent } from '../../share/cardContent';
+import { challengeUrl, sanitizeName, type Challenge } from '../../share/challenge';
 import type { RecordedTake } from '../../tracking/takeRecorder';
-import { describeVerdict, rowLabel, soundScores, weakestSound } from '../test/verdict';
+import { describeVerdict, personaFor, soundScores, soundToTrain, weakestSound } from '../test/verdict';
 import { ChallengeCard } from './ChallengeCard';
 import { buildClipContent } from './clipContent';
 import { OkiCta } from './OkiCta';
+import { ShareCard } from './ShareCard';
 import { ShareClipCard } from './ShareClipCard';
+import { WordRows } from './WordRows';
 import './final.css';
 
 interface FinalScreenProps {
+  readonly course: Course;
   readonly drills: readonly Drill[];
   readonly results: readonly (TakeResult | null)[];
   readonly takes: ReadonlyMap<number, RecordedTake>;
   readonly challenge: Challenge | null;
   readonly onRestart: () => void;
+  readonly onPractice: (sound: Sound) => void;
 }
-
-const TIER: Readonly<Record<Tier, StringKey>> = {
-  native: 'final.tier.native',
-  close: 'final.tier.close',
-  accent: 'final.tier.accent',
-  strong: 'final.tier.strong',
-};
 
 function vsKey(me: number, them: number): StringKey {
   if (me > them) return 'final.vs.win';
   return me < them ? 'final.vs.lose' : 'final.vs.tie';
 }
 
-function toneOf(result: TakeResult | null): 'good' | 'bad' | 'neutral' {
-  if (result?.status === 'ok') return 'good';
-  return result?.status === 'mistake' ? 'bad' : 'neutral';
-}
-
-function WordRows({ drills, results }: Pick<FinalScreenProps, 'drills' | 'results'>) {
+/** The report: a card worth sending, the one sound to fix now, word-by-word verdicts, then the ways to call a friend. */
+export function FinalScreen({ course, drills, results, takes, challenge, onRestart, onPractice }: FinalScreenProps) {
   const { t } = useI18n();
-  return (
-    <ol className="rows" aria-label={t('final.words')}>
-      {drills.map((drill, i) => {
-        const result = results[i] ?? null;
-        const label = rowLabel(result);
-        const judged = result !== null && result.status !== 'unclear';
-        return (
-          <li key={drill.id} className={`row row--${toneOf(result)}`}>
-            <span className="row__word">
-              <span className="row__sound">{drill.word.slice(0, drill.soundLetters)}</span>
-              {drill.word.slice(drill.soundLetters)}
-            </span>
-            <span className="row__status">{t(label.key, label.vars)}</span>
-            <span className="row__score">{judged ? result.score : '–'}</span>
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
-
-/** The report: score, word-by-word verdicts, then the two ways to grow — a share clip and a challenge link. */
-export function FinalScreen({ drills, results, takes, challenge, onRestart }: FinalScreenProps) {
-  const { t } = useI18n();
+  const [name, setName] = useState('');
   const summary = accentScore(results.filter((r): r is TakeResult => r !== null));
   const weak = weakestSound(drills, results);
   const weakIndex = drills.findIndex((d) => d.sound === weak);
-  const weakResult = results[weakIndex] ?? null;
-  const weakDrill = drills[weakIndex];
+  const [weakDrill, weakResult] = [drills[weakIndex], results[weakIndex] ?? null];
   const mark = weakDrill && weakResult ? describeVerdict(weakDrill, weakResult).correction : null;
+  const persona = personaFor(course, drills, results);
+  const train = soundToTrain(drills, results);
+  const clean = results.length > 0 && results.every((r) => r?.status === 'ok');
 
   useOnce(() => {
-    analytics.track('test_completed', { score: summary.score, judged: summary.judged });
+    analytics.track('test_completed', { course, score: summary.score, judged: summary.judged });
     if (challenge) analytics.track('challenge_completed', { won: summary.score > challenge.score });
   });
 
+  const card = useMemo<CardContent>(
+    () => ({
+      course,
+      score: summary.score,
+      before: null,
+      headline: t(persona.name),
+      quote: persona.quote,
+      words: cardWords(drills, results),
+      print: cardPrint(drills, results, takes, weakIndex),
+      brand: t('clip.brand'),
+      courseName: t(`course.${course}`),
+      host: window.location.host,
+    }),
+    [course, drills, results, takes, weakIndex, summary.score, persona.name, persona.quote, t],
+  );
   const clip = useMemo(
-    () =>
-      buildClipContent(
-        drills,
-        results,
-        takes,
-        summary.score,
-        {
-          title: t('clip.title'),
-          tier: t(TIER[summary.tier]),
-          outOf: t('final.outOf'),
-          cta: t('clip.cta'),
-          brand: t('final.shareTitle'),
-          store: t('clip.store'),
-          progress: drills.map((_, i) => t('word.progress', { i: i + 1, n: drills.length })),
-        },
-        (label) => t(label.key, label.vars),
-      ),
-    [drills, results, takes, summary.score, summary.tier, t],
+    () => buildClipContent(drills, results, takes, card, { title: t('clip.title'), cta: t('clip.cta'), store: t('clip.store') }, (label) => t(label.key, label.vars)),
+    [drills, results, takes, card, t],
   );
 
   if (summary.judged === 0) {
     return (
-      <div className="final">
+      <div className="final final--empty">
         <TopBar />
-        <section className="final__hero final__hero--empty">
-          <h1 className="final__tier">{t('res.unclear.title')}</h1>
+        <section className="final__none">
+          <h1 className="final__title">{t('res.unclear.title')}</h1>
           <p className="final__lead">{t('final.none')}</p>
-          <button type="button" className="btn btn--primary" onClick={onRestart}>
+          <button type="button" className="btn btn--ink" onClick={onRestart}>
             {t('final.again')}
           </button>
         </section>
@@ -115,30 +87,42 @@ export function FinalScreen({ drills, results, takes, challenge, onRestart }: Fi
     );
   }
 
+  // No query string in the link: the friend's own language is detected on their phone.
+  const link = challengeUrl(`${window.location.origin}${window.location.pathname}`, {
+    v: 1,
+    name: sanitizeName(name),
+    course,
+    score: summary.score,
+    sounds: soundScores(drills, results),
+  });
+  const shareText = t('final.shareText', { score: summary.score, persona: card.headline });
+  const label = t('final.cardAlt', { score: summary.score, persona: card.headline });
+
   return (
     <div className="final">
       <TopBar />
-      <section className="final__hero" aria-labelledby="final-tier">
-        <p className="final__score" aria-label={`${summary.score} ${t('final.outOf')}`}>
-          <span className="final__number">{summary.score}</span>
-          <span className="final__outof">{t('final.outOf')}</span>
+      <h1 className="visually-hidden">{label}</h1>
+      {challenge ? (
+        <p className="final__vs" data-testid="versus">
+          {t(vsKey(summary.score, challenge.score), { name: challenge.name || t('intro.friend'), me: summary.score, them: challenge.score })}
         </p>
-        <h1 id="final-tier" className="final__tier">
-          {t(TIER[summary.tier])}
-        </h1>
-        {summary.judged < drills.length ? <p className="final__judged">{t('final.judged', { n: summary.judged, total: drills.length })}</p> : null}
-        {challenge ? (
-          <p className="final__vs" data-testid="versus">
-            {t(vsKey(summary.score, challenge.score), { name: challenge.name || t('intro.friend'), me: summary.score, them: challenge.score })}
-          </p>
-        ) : null}
-      </section>
+      ) : null}
+      <ShareCard card={card} shareText={`${shareText} ${link}`} label={label} />
+      {train ? (
+        <section className="fix">
+          <button type="button" className="btn btn--primary" onClick={() => onPractice(train)}>
+            {t(clean ? 'done.next' : 'final.practice', { sound: SOUND_LABEL[train] })}
+          </button>
+          <p className="fix__body">{t(clean ? 'final.cleanBody' : 'final.practiceBody')}</p>
+        </section>
+      ) : null}
       <WordRows drills={drills} results={results} />
+      {summary.judged < drills.length ? <p className="final__judged">{t('final.judged', { n: summary.judged, total: drills.length })}</p> : null}
       <div className="final__share">
-        <ShareClipCard content={clip} shareText={t('final.shareText', { score: summary.score })} />
-        <ChallengeCard score={summary.score} sounds={soundScores(drills, results)} rematch={challenge !== null} />
+        <ChallengeCard link={link} name={name} onName={setName} shareText={shareText} rematch={challenge !== null} />
+        <ShareClipCard content={clip} shareText={`${shareText} ${link}`} />
       </div>
-      <OkiCta weak={weak} mark={mark} />
+      <OkiCta weak={clean ? null : train} mark={mark} />
       <button type="button" className="btn btn--quiet final__again" onClick={onRestart}>
         {t('final.again')}
       </button>

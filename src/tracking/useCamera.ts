@@ -19,15 +19,17 @@ function classify(error: unknown): CameraError {
   return name === 'NotAllowedError' || name === 'SecurityError' ? 'denied' : 'unavailable';
 }
 
+const release = (stream: MediaStream | null): void => stream?.getTracks().forEach((track) => track.stop());
+
+/**
+ * Camera and microphone, or the camera alone when there is no microphone or it is blocked: the lips then decide what
+ * they can. When the camera itself is blocked the second request fails the same way, without another question.
+ */
 async function open(): Promise<MediaStream> {
   try {
     return await navigator.mediaDevices.getUserMedia({ video: VIDEO, audio: AUDIO });
-  } catch (error: unknown) {
-    // No microphone (or mic blocked separately): continue with video only, onset then comes from lip motion.
-    if (error instanceof DOMException && error.name === 'NotFoundError') {
-      return navigator.mediaDevices.getUserMedia({ video: VIDEO });
-    }
-    throw error;
+  } catch {
+    return navigator.mediaDevices.getUserMedia({ video: VIDEO });
   }
 }
 
@@ -35,9 +37,12 @@ export function useCamera(): CameraState {
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [status, setStatus] = useState<CameraStatus>('idle');
   const streamRef = useRef<MediaStream | null>(null);
+  /** Counts starts and stops: a camera that opens after the learner has left belongs to an old visit. */
+  const visit = useRef(0);
 
   const stop = useCallback(() => {
-    streamRef.current?.getTracks().forEach((track) => track.stop());
+    visit.current += 1;
+    release(streamRef.current);
     streamRef.current = null;
     setStream(null);
     setStatus('idle');
@@ -49,20 +54,34 @@ export function useCamera(): CameraState {
       return 'unavailable';
     }
     setStatus('asking');
+    visit.current += 1;
+    const asked = visit.current;
     try {
       const next = await open();
+      if (asked !== visit.current) {
+        release(next);
+        return 'idle';
+      }
       streamRef.current = next;
       setStream(next);
       setStatus('ready');
       return 'ready';
     } catch (error: unknown) {
       const failure = classify(error);
+      if (asked !== visit.current) return 'idle';
       setStatus(failure);
       return failure;
     }
   }, []);
 
-  useEffect(() => () => streamRef.current?.getTracks().forEach((track) => track.stop()), []);
+  useEffect(
+    () => () => {
+      visit.current += 1;
+      release(streamRef.current);
+      streamRef.current = null;
+    },
+    [],
+  );
 
   return { stream, status, start, stop };
 }

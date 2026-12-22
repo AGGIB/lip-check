@@ -1,10 +1,9 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test as setup } from '@playwright/test';
-import { encodeWav } from '../../video/audio/wav';
-import { FIXTURE_DIR, FIXTURES, ROOT } from './fixtures';
+import { FIXTURE_DIR, FIXTURES, ROOT, SPOKEN_WORD } from './fixtures';
 
 /** The clip the launch video uses; any frontal GRID clip works. */
 const KEPT_CLIP = join(ROOT, 'eval/data/keep/s1_srwv3a.mp4');
@@ -57,15 +56,13 @@ async function buildFace(): Promise<void> {
   });
 }
 
-/** 1 s quiet, 0.5 s of a buzzy 150 Hz voice-like tone, 1.5 s quiet. */
+/** 1.2 s of a quiet room, the word, 1.4 s of the room again. */
 async function buildVoice(): Promise<void> {
-  const samples = Float32Array.from({ length: SAMPLE_RATE * 3 }, (_, i) => {
-    const t = i / SAMPLE_RATE;
-    if (t < 1 || t >= 1.5) return 0.0005 * Math.sin(i); // a faint floor, like a real room
-    const envelope = Math.min(1, (t - 1) / 0.03, (1.5 - t) / 0.05);
-    return envelope * 0.5 * (Math.sin(2 * Math.PI * 150 * t) + 0.4 * Math.sin(2 * Math.PI * 450 * t));
+  await replaceWith(FIXTURES.voice, (tmp) => {
+    run('ffmpeg', ['-v', 'error', '-y', '-i', SPOKEN_WORD, '-f', 'lavfi', '-i', `anoisesrc=r=${SAMPLE_RATE}:a=0.0006:d=4:seed=7`,
+      '-filter_complex', '[0:a]adelay=1200:all=1,apad=pad_dur=1.4[w];[w][1:a]amix=inputs=2:duration=first:normalize=0',
+      '-ar', String(SAMPLE_RATE), '-f', 'wav', tmp], FFMPEG_TIMEOUT_MS);
   });
-  await replaceWith(FIXTURES.voice, (tmp) => writeFile(tmp, encodeWav(samples, samples, SAMPLE_RATE)));
 }
 
 // Runs only before the projects that list `fixtures` as a dependency: the others need no camera file.

@@ -4,8 +4,8 @@ import { COPY, type Lang } from './copy';
 import { easeInCubic, easeOutCubic, hash01, progress } from './motion';
 import { Device, End, Logo } from './scenes/closing';
 import { GLITCH_S, glitchFrame, Hear, Say, Title } from './scenes/cold';
-import { Dare, Friend, Message, Share } from './scenes/growth';
-import { Clean, Macro, Proof, Reads, Record as RecordShot, Score, Verdict } from './scenes/montage';
+import { Cards, Dare, Friend, Message } from './scenes/growth';
+import { Ear, Lips, Practice, Proof, Record as RecordShot, Spanish, Verdict } from './scenes/montage';
 import type { ShotProps } from './scenes/shot';
 import type { Session } from './session';
 
@@ -22,14 +22,14 @@ const VIEW: Readonly<Record<PlainShot, (props: ShotProps) => ReactNode>> = {
   say: Say,
   hear: Hear,
   title: Title,
-  reads: Reads,
-  macro: Macro,
+  lips: Lips,
+  ear: Ear,
   record: RecordShot,
   verdict: Verdict,
   proof: Proof,
-  clean: Clean,
-  score: Score,
-  share: Share,
+  spanish: Spanish,
+  practice: Practice,
+  cards: Cards,
   dare: Dare,
   message: Message,
   friend: Friend,
@@ -39,25 +39,25 @@ const VIEW: Readonly<Record<PlainShot, (props: ShotProps) => ReactNode>> = {
 };
 
 /** Shots that arrive on a whip pan. The cold open, the title, the strobe and the end cut hard, on the beat. */
-const WHIPPED: ReadonlySet<ShotId> = new Set<ShotId>(['reads', 'macro', 'record', 'verdict', 'proof', 'clean', 'score', 'share', 'dare', 'message', 'friend', 'device']);
+const WHIPPED: ReadonlySet<ShotId> = new Set<ShotId>(['lips', 'ear', 'record', 'verdict', 'proof', 'spanish', 'practice', 'cards', 'dare', 'message', 'friend', 'device']);
 const WHIP = { in: 0.13, out: 0.08, blurIn: 70, blurOut: 46, travelIn: 220, travelOut: 150 } as const;
 
 /** The strobe before the logo: the video in ten frames, each held at a moment of its shot (seconds). */
 const RECAP: ReadonlyArray<readonly [PlainShot, number]> = [
-  ['reads', 1.5],
-  ['macro', 1.2],
+  ['lips', 1.5],
+  ['ear', 1.2],
   ['verdict', 1.75],
-  ['proof', 1.3],
-  ['share', 2.3],
-  ['friend', 2.4],
-  ['clean', 1.1],
-  ['score', 2.1],
-  ['device', 1.5],
+  ['proof', 1.0],
+  ['spanish', 1.1],
+  ['practice', 2.5],
+  ['cards', 1.7],
+  ['spanish', 2.6],
+  ['friend', 1.9],
   ['hear', 1.5],
 ];
 const RECAP_SLOWDOWN = 0.3;
 /** Halftone shots keep their dot screen still (see pushIn in shot.ts), so the strobe does not zoom them. */
-const HALFTONE: ReadonlySet<PlainShot> = new Set<PlainShot>(['say', 'hear', 'reads', 'macro']);
+const HALFTONE: ReadonlySet<PlainShot> = new Set<PlainShot>(['say', 'hear', 'lips']);
 const FADE_IN_S = 0.2;
 
 interface Look {

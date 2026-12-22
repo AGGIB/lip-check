@@ -9,7 +9,7 @@
 }
 
 .cw--hero {
-  font-size: var(--text-hero);
+  font-size: var(--cw-size, var(--text-hero));
   padding-top: 0.55em;
 }
 
@@ -37,16 +37,10 @@
   stroke-width: 9;
   stroke-linecap: round;
   vector-effect: non-scaling-stroke;
-  stroke-dasharray: 1;
-  stroke-dashoffset: 0;
 }
 
 .cw--hero .cw__strike path {
   stroke-width: 14;
-}
-
-.cw--bad .cw__strike path {
-  stroke: var(--bad);
 }
 
 .cw--inverse .cw__strike path {
@@ -63,17 +57,13 @@
   transform-origin: 50% 100%;
 }
 
-.cw--bad .cw__fix {
-  color: var(--good);
-}
-
 .cw--inverse .cw__fix {
   color: var(--paper);
 }
 
 /* One orchestrated moment: the word appears, gets struck, gets fixed. */
-.cw--animate .cw__strike path {
-  stroke-dashoffset: 1;
+.cw--animate .cw__strike {
+  clip-path: inset(-60% 115% -60% -15%);
   animation: cw-strike 360ms var(--ease-out) 650ms forwards;
 }
 
@@ -84,7 +74,7 @@
 
 @keyframes cw-strike {
   to {
-    stroke-dashoffset: 0;
+    clip-path: inset(-60% -15% -60% -15%);
   }
 }
 

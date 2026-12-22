@@ -64,7 +64,8 @@ async function openVideoPage(server: ViteDevServer, lang: Lang): Promise<{ page:
   if (!url) throw new Error('dev server has no local URL');
   const browser = await chromium.launch({ channel: 'chrome', headless: true });
   try {
-    const page = await browser.newPage({ viewport: SIZE, deviceScaleFactor: 1 });
+    // Reduced motion: the app's own looping drawings stand still, so a frame depends on nothing but its time.
+    const page = await browser.newPage({ viewport: SIZE, deviceScaleFactor: 1, reducedMotion: 'reduce' });
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('console', (m) => {
@@ -229,7 +230,8 @@ async function renderVideo(page: Page, lang: Lang, from: number, to: number): Pr
 export async function main(args: readonly string[]): Promise<void> {
   const options = parseOptions(args);
   await mkdir(OUT_DIR, { recursive: true });
-  const server = await createServer({ root: ROOT, logLevel: 'error', server: { port: PORT, strictPort: false, forwardConsole: false } });
+  // No file watching: an edit in src/ must not reload the page in the middle of a render.
+  const server = await createServer({ root: ROOT, logLevel: 'error', server: { port: PORT, strictPort: false, forwardConsole: false, hmr: false, watch: null } });
   try {
     await server.listen();
     const { page, close } = await openVideoPage(server, options.lang);

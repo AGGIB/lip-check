@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { reportError } from '../app/reportError';
 import { useLatest } from '../app/useLatest';
-import type { LipTracker } from './lipTracker';
-import { TakeRecorder, type RecordedTake } from './takeRecorder';
+import { quietSince } from '../voice/speaker';
+import { RECORDING, TakeRecorder, type RecordedTake } from './takeRecorder';
+import type { LipSession } from './useLipSession';
 
 export interface TakeRecording {
   readonly recording: boolean;
@@ -12,13 +13,12 @@ export interface TakeRecording {
 
 /**
  * Buffers tracked frames while `enabled` (the word screen is open). `begin` marks the tap; the take ends on its own
- * after the word (speech, then a pause) or at the time limit, and is handed to `onTake`. The caller owns its bitmaps.
+ * after the word (speech, then a pause) or at the time limit, and is handed to `onTake` together with its sound. The caller owns its bitmaps.
  */
 export function useTakeRecorder(
-  tracker: LipTracker | null,
-  video: HTMLVideoElement | null,
+  { tracker, video, meter }: Pick<LipSession, 'tracker' | 'video' | 'meter'>,
   enabled: boolean,
-  onTake: (take: RecordedTake) => void,
+  onTake: (take: RecordedTake) => Promise<void>,
 ): TakeRecording {
   const recorderRef = useRef<TakeRecorder | null>(null);
   const finishing = useRef(false);
@@ -31,14 +31,16 @@ export function useTakeRecorder(
     finishing.current = true;
     try {
       const take = await recorder.finish();
-      onTakeRef.current(take);
+      const from = Math.max(take.startedAt - RECORDING.preRollMs, quietSince());
+      const audio = meter?.recorded(from, performance.now()) ?? null;
+      await onTakeRef.current({ ...take, audio });
     } catch (error: unknown) {
       reportError('finishing a take', error);
     } finally {
       finishing.current = false;
       setRecording(false);
     }
-  }, [onTakeRef]);
+  }, [meter, onTakeRef]);
 
   useEffect(() => {
     if (!tracker || !video || !enabled) return undefined;

@@ -1,16 +1,19 @@
 import { useLayoutEffect, useMemo, useRef, type DependencyList, type RefObject } from 'react';
 import { MOUTH_CORNER_LEFT, MOUTH_CORNER_RIGHT } from '../../src/lips/landmarks';
 import type { Point } from '../../src/lips/types';
-import { drawLipOverlay, LIVE_STYLE, scaleStyle } from '../../src/render/drawLips';
+import { drawLipOverlay, facePose, LIVE_STYLE, scaleStyle, trackedMouth } from '../../src/render/drawLips';
+import { drawLipPrint, lipPrintLines, smoothPath } from '../../src/render/lipPrint';
+import { mouthShape, placeMouth, type MouthShape } from '../../src/render/lipShapes';
+import { lipView, viewMap } from '../../src/render/lipView';
 import { CLIP, type ClipScene } from '../../src/share/clipTimeline';
 import { drawClipFrame, type ClipContent } from '../../src/share/drawClip';
-import { frameIndex, pointsAt, type Footage } from './footage';
+import { frameIndex, type Footage } from './footage';
 
 /**
  * Canvases that draw synchronously in a layout effect, so a frame is complete as soon as React commits it:
  * the renderer can take the screenshot right after seek(t).
  */
-function useDraw(width: number, height: number, draw: (ctx: CanvasRenderingContext2D) => void, deps: DependencyList): RefObject<HTMLCanvasElement | null> {
+export function useDraw(width: number, height: number, draw: (ctx: CanvasRenderingContext2D) => void, deps: DependencyList): RefObject<HTMLCanvasElement | null> {
   const ref = useRef<HTMLCanvasElement>(null);
   useLayoutEffect(() => {
     const ctx = ref.current?.getContext('2d');
@@ -28,14 +31,14 @@ const mouthWidth = (points: readonly Point[]): number => {
   return l && r ? Math.hypot(l.x - r.x, l.y - r.y) : 0;
 };
 
-const mouthCentre = (points: readonly Point[]): Point => {
+export const mouthCentre = (points: readonly Point[]): Point => {
   const l = points[MOUTH_CORNER_LEFT] ?? { x: 0, y: 0 };
   const r = points[MOUTH_CORNER_RIGHT] ?? { x: 0, y: 0 };
   return { x: (l.x + r.x) / 2, y: (l.y + r.y) / 2 };
 };
 
 /** Median mouth width and centre over a clip: a steady "camera" that does not breathe with every frame. */
-function useSteadyMouth(footage: Footage): { readonly width: number; readonly centre: Point } {
+export function useSteadyMouth(footage: Footage): { readonly width: number; readonly centre: Point } {
   return useMemo(() => {
     const tracked = footage.frames.flatMap((f) => (f.points ? [f.points] : []));
     const median = (values: number[]): number => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0;
@@ -46,22 +49,47 @@ function useSteadyMouth(footage: Footage): { readonly width: number; readonly ce
   }, [footage]);
 }
 
+/** The voice as rings around a mouth: the video's signature and the app's own drawing. */
+export interface Rings {
+  /** Loudness rows, oldest first. Empty = calm rings. */
+  readonly voice: readonly (readonly number[])[];
+  readonly count: number;
+  readonly color: string;
+  /** Distance between rings, as a share of the mouth's half-width, and how far the voice bends them. */
+  readonly gap?: number;
+  readonly swing?: number;
+  readonly width?: number;
+  readonly far?: number;
+}
+
+export function drawRings(ctx: CanvasRenderingContext2D, mouth: Parameters<typeof lipPrintLines>[0]['mouth'], rings: Rings): void {
+  if (rings.count < 1) return;
+  const { ripples } = lipPrintLines({ mouth, voice: rings.voice, inside: 0, outside: rings.count, gap: rings.gap ?? 0.1, swing: rings.swing ?? 2 });
+  const ink = { line: rings.color, cavity: 'transparent', teeth: 'transparent', tongue: 'transparent', width: rings.width ?? 4, near: 1, far: rings.far ?? 0.12 };
+  drawLipPrint(ctx, { lips: [], ripples }, ink);
+}
+
 interface FaceProps {
   readonly footage: Footage;
   readonly seconds: number;
-  readonly width: number;
-  readonly height: number;
-  /** Box width in mouth widths: how close the selfie camera is. */
-  readonly zoom?: number;
-  /** Where the mouth sits vertically, as a share of the height. */
-  readonly mouthAt?: number;
-  readonly overlay?: boolean;
-  readonly className?: string;
+  /** The app's camera area in CSS pixels; the canvas is drawn `density` times finer for a sharp push-in. */
+  readonly box: { readonly w: number; readonly h: number };
+  readonly density: number;
+  readonly accent: string;
+  /** The shape to copy, dashed over the mouth, as before a take. */
+  readonly target: MouthShape | null;
+  /** The voice while a word is recorded. */
+  readonly voice: readonly (readonly number[])[] | null;
 }
 
-/** The selfie camera as the app shows it: mirrored, lower face, with the live lip contour. */
-export function FaceCamera({ footage, seconds, width, height, zoom = 4.2, mouthAt = 0.5, overlay = true, className }: FaceProps) {
-  const steady = useSteadyMouth(footage);
+/** The app's camera as useLipStage draws it: the lips held in a mirrored close-up, contour lines, target or voice. */
+export function FaceCamera({ footage, seconds, box, density, accent, target, voice }: FaceProps) {
+  const [width, height] = [box.w * density, box.h * density];
+  const view = useMemo(() => {
+    const first = footage.frames.find((f) => f.points)?.points;
+    if (!first) throw new Error(`no tracked face in ${footage.id}`);
+    return lipView(first, { w: footage.width, h: footage.height }, box);
+  }, [footage, box]);
   const ref = useDraw(
     width,
     height,
@@ -70,113 +98,39 @@ export function FaceCamera({ footage, seconds, width, height, zoom = 4.2, mouthA
       const image = footage.images[i];
       const points = footage.frames[i]?.points;
       if (!image) return;
-      const bw = steady.width * zoom;
-      const bh = (bw * height) / width;
-      const bx = steady.centre.x - bw / 2;
-      const by = steady.centre.y - bh * mouthAt;
-      const k = width / bw;
+      const css = viewMap(view, box);
+      const map = (p: Point): Point => {
+        const q = css(p);
+        return { x: q.x * density, y: q.y * density };
+      };
+      const [topRight, bottomLeft] = [map({ x: 0, y: 0 }), map({ x: footage.width, y: footage.height })];
       ctx.save();
-      ctx.translate(width, 0);
-      ctx.scale(-1, 1);
       ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(image, bx, by, bw, bh, 0, 0, width, height);
-      if (overlay && points) {
-        drawLipOverlay(ctx, points, scaleStyle(LIVE_STYLE, k / 3.2), (p) => ({ x: (p.x - bx) * k, y: (p.y - by) * k }));
+      ctx.translate(topRight.x, topRight.y);
+      ctx.scale(-1, 1);
+      ctx.drawImage(image, 0, 0, topRight.x - bottomLeft.x, bottomLeft.y - topRight.y);
+      ctx.restore();
+      const mouth = points ? trackedMouth(points, map) : null;
+      if (!points || !mouth) return;
+      if (voice) drawRings(ctx, mouth, { voice, count: 11, color: accent, gap: 0.09, swing: 2.4, width: 2.6 * density, far: 0.15 });
+      drawLipOverlay(ctx, points, scaleStyle(LIVE_STYLE, density), map);
+      const pose = facePose(points, map);
+      if (!target || !pose) return;
+      const [left, right] = [map(points[MOUTH_CORNER_LEFT] ?? { x: 0, y: 0 }), map(points[MOUTH_CORNER_RIGHT] ?? { x: 0, y: 0 })];
+      const shape = placeMouth(mouthShape(target), (left.x + right.x) / 2, (left.y + right.y) / 2, Math.hypot(right.x - left.x, right.y - left.y) / 2, pose.angle);
+      ctx.save();
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 3 * density;
+      ctx.lineCap = 'round';
+      ctx.setLineDash([9 * density, 7 * density]);
+      for (const outline of [shape.outer, shape.inner]) {
+        ctx.beginPath();
+        smoothPath(ctx, outline);
+        ctx.stroke();
       }
       ctx.restore();
     },
-    [footage, seconds, width, height, zoom, mouthAt, overlay, steady],
-  );
-  return <canvas ref={ref} width={width} height={height} className={className} aria-hidden="true" />;
-}
-
-interface LipsArtProps {
-  readonly footage: Footage;
-  readonly seconds: number;
-  readonly width: number;
-  readonly height: number;
-  /** Mouth width on screen, in canvas pixels. */
-  readonly size: number;
-  /** 0..1: landmark dots fade in ("the AI is reading"). */
-  readonly dots: number;
-  /** 0..1 position of the scan line, outside (0, 1) for none. */
-  readonly scan: number;
-  readonly colors: { readonly lip: string; readonly cavity: string; readonly dot: string; readonly scan: string };
-}
-
-const OUTER = [61, 185, 40, 39, 37, 0, 267, 269, 270, 409, 291, 375, 321, 405, 314, 17, 84, 181, 91, 146];
-const INNER = [78, 191, 80, 81, 82, 13, 312, 311, 310, 415, 308, 324, 318, 402, 317, 14, 87, 178, 88, 95];
-
-function smoothRing(ctx: CanvasRenderingContext2D, pts: readonly Point[]): void {
-  const n = pts.length;
-  const mid = (a: Point, b: Point): Point => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
-  const last = pts[n - 1];
-  const first = pts[0];
-  if (!last || !first) return;
-  const start = mid(last, first);
-  ctx.moveTo(start.x, start.y);
-  pts.forEach((p, i) => {
-    const next = pts[(i + 1) % n] ?? p;
-    const m = mid(p, next);
-    ctx.quadraticCurveTo(p.x, p.y, m.x, m.y);
-  });
-  ctx.closePath();
-}
-
-/** Big vector lips driven by real landmarks: the shape of the mouth, with no pixels of the face. */
-export function LipsArt({ footage, seconds, width, height, size, dots, scan, colors }: LipsArtProps) {
-  const steady = useSteadyMouth(footage);
-  const ref = useDraw(
-    width,
-    height,
-    (ctx) => {
-      const points = pointsAt(footage, seconds);
-      if (!points) return;
-      const scale = size / steady.width;
-      const c = mouthCentre(points);
-      const map = (j: number): Point => {
-        const p = points[j] ?? c;
-        return { x: width / 2 - (p.x - c.x) * scale, y: height / 2 + (p.y - c.y) * scale };
-      };
-      const outer = OUTER.map(map);
-      const inner = INNER.map(map);
-      ctx.beginPath();
-      smoothRing(ctx, outer);
-      smoothRing(ctx, inner);
-      ctx.fillStyle = colors.lip;
-      ctx.fill('evenodd');
-      ctx.beginPath();
-      smoothRing(ctx, inner);
-      ctx.fillStyle = colors.cavity;
-      ctx.fill();
-      if (dots > 0) {
-        ctx.globalAlpha = dots;
-        ctx.fillStyle = colors.dot;
-        for (const p of [...outer, ...inner]) {
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, size / 90, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        ctx.globalAlpha = 1;
-      }
-      if (scan > 0 && scan < 1) {
-        // The scan sweeps the mouth only, so it never crosses the type beside it.
-        const xs = outer.map((p) => p.x);
-        const ys = outer.map((p) => p.y);
-        const left = Math.min(...xs) - size * 0.08;
-        const right = Math.max(...xs) + size * 0.08;
-        const top = Math.min(...ys) - size * 0.06;
-        const y = top + (Math.max(...ys) + size * 0.06 - top) * scan;
-        const glow = ctx.createLinearGradient(0, y - 90, 0, y);
-        glow.addColorStop(0, 'rgba(255, 250, 244, 0)');
-        glow.addColorStop(1, 'rgba(255, 250, 244, 0.22)');
-        ctx.fillStyle = glow;
-        ctx.fillRect(left, y - 90, right - left, 90);
-        ctx.fillStyle = colors.scan;
-        ctx.fillRect(left, y - 1.5, right - left, 3);
-      }
-    },
-    [footage, seconds, width, height, size, dots, scan, colors, steady],
+    [footage, seconds, view, box, density, accent, target, voice],
   );
   return <canvas ref={ref} width={width} height={height} aria-hidden="true" />;
 }
@@ -216,12 +170,14 @@ interface HalftoneProps {
   /** Halftone cell in pixels. */
   readonly cell?: number;
   readonly look: HalftoneLook;
-  /** 0..1: the tracked lip contour. */
+  /** 0..1: the lips as contour lines, in `lineColor`. */
   readonly contour?: number;
+  readonly lineColor?: string;
+  /** Rings spreading from the lips. */
+  readonly rings?: Rings | null;
   /** 0..1: how much of the 478-point face mesh has appeared. */
   readonly mesh?: number;
   readonly meshColor?: string;
-  readonly className?: string;
 }
 
 const LUMA_FLOOR = 0.16;
@@ -236,7 +192,7 @@ const TONE_STEPS = 8;
  * The face as the model sees it: a halftone of the real footage with the real tracked landmarks on top. The source
  * is 360 × 288 studio video, so it is drawn as crisp dots rather than blown up into blur.
  */
-export function HalftoneFace({ footage, seconds, width, height, zoom, mouthX = 0.5, mouthY = 0.5, cell = 16, look, contour = 0, mesh = 0, meshColor = '#FFFAF4', className }: HalftoneProps) {
+export function HalftoneFace({ footage, seconds, width, height, zoom, mouthX = 0.5, mouthY = 0.5, cell = 16, look, contour = 0, lineColor = '#FFFAF4', rings = null, mesh = 0, meshColor = '#FFFAF4' }: HalftoneProps) {
   const steady = useSteadyMouth(footage);
   const sampler = useMemo(() => {
     const canvas = document.createElement('canvas');
@@ -302,25 +258,15 @@ export function HalftoneFace({ footage, seconds, width, height, zoom, mouthX = 0
         }
         ctx.fill();
       }
+      const mouth = trackedMouth(points, map);
+      if (rings && mouth) drawRings(ctx, mouth, rings);
       if (contour > 0) {
-        ctx.globalAlpha = Math.min(1, contour);
-        drawLipOverlay(ctx, points, scaleStyle({ ...LIVE_STYLE, stroke: meshColor, inner: meshColor }, Math.max(1.6, k / 2.4)), map);
+        // drawLipOverlay sets its own opacity per line, so the entrance grows the lines instead of fading them.
+        drawLipOverlay(ctx, points, { line: lineColor, lines: 6, lineWidth: Math.max(2.4, k / 2.6) * Math.min(1, contour) }, map);
       }
       ctx.restore();
     },
-    [footage, seconds, width, height, zoom, mouthX, mouthY, cell, look, contour, mesh, meshColor, steady, sampler],
+    [footage, seconds, width, height, zoom, mouthX, mouthY, cell, look, contour, lineColor, rings, mesh, meshColor, steady, sampler],
   );
-  return <canvas ref={ref} width={width} height={height} className={className} aria-hidden="true" />;
-}
-
-/** Real measurements of the mouth at a moment, in mouth widths at rest: what the readouts in the video print. */
-export function mouthReadout(footage: Footage, seconds: number): { readonly width: number; readonly opening: number } | null {
-  const points = pointsAt(footage, seconds);
-  if (!points) return null;
-  const rest = footage.frames.find((f) => f.points)?.points;
-  const base = rest ? mouthWidth(rest) : 0;
-  const top = points[13];
-  const bottom = points[14];
-  if (!base || !top || !bottom) return null;
-  return { width: mouthWidth(points) / base, opening: Math.hypot(top.x - bottom.x, top.y - bottom.y) / base };
+  return <canvas ref={ref} width={width} height={height} aria-hidden="true" />;
 }

@@ -28,7 +28,11 @@ function contentSecurityPolicy(): Plugin {
 export default defineConfig({
   plugins: [react(), contentSecurityPolicy()],
   // eval.html (feature extraction for training) is served by the dev server only and never shipped.
-  build: { target: 'es2022' },
+  build: {
+    target: 'es2022',
+    // Vite would turn the smallest font file into a data: URL, which the CSP above blocks.
+    assetsInlineLimit: (file) => (file.endsWith('.woff2') ? false : undefined),
+  },
   test: {
     include: ['src/**/*.test.ts', 'eval/**/*.test.ts', 'video/**/*.test.ts'],
     environment: 'node',
@@ -36,19 +40,27 @@ export default defineConfig({
       provider: 'v8',
       include: [
         'src/lips/**',
+        'src/judge/**',
+        'src/voice/**',
+        'src/progress/progress.ts',
         'src/share/challenge.ts',
+        'src/share/cardContent.ts',
         'src/app/routes.ts',
         'src/app/flowReducer.ts',
         'src/analytics/**',
         'src/drills/**',
         'src/tracking/takeRecorder.ts',
         'src/tracking/presence.ts',
-        'src/render/cover.ts',
+        'src/tracking/pcmRing.ts',
+        'src/render/lipView.ts',
+        'src/render/lipPrint.ts',
+        'src/render/lipShapes.ts',
+        'src/render/speaking.ts',
         'src/share/clipTimeline.ts',
         'src/share/clipFormat.ts',
         'src/screens/test/verdict.ts',
       ],
-      exclude: ['**/*.test.ts', '**/*.json', 'src/lips/testing/**', 'src/lips/model.ts'],
+      exclude: ['**/*.test.ts', '**/*.json', 'src/lips/testing/**', 'src/lips/model.ts', 'src/voice/model.ts', 'src/voice/speaker.ts', 'src/voice/useNativeVoice.ts'],
       thresholds: { lines: 80, functions: 80, branches: 75, statements: 80 },
     },
   },

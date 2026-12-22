@@ -1,12 +1,15 @@
 import type { Drill, ErrorKind } from '../drills/drills';
-import { toVector } from './baseline';
-import { classify, type DecisionThresholds, type SoftmaxModel } from './classifier';
+import type { DecisionThresholds, SoftmaxModel } from './classifier';
+import { facePresence, readLips, windowIndices } from './lipEvidence';
 import { detectOnset, type Onset, type Take } from './onset';
 import { wordScore, type TakeStatus } from './scoring';
 import { ARTICULATION_CLASSES, type ArticulationClass, type ClassProbabilities } from './types';
 
-/** `notJudged`: the model does not judge this sound yet (see `Decision.abstain`), so no take will get a verdict. */
-export type UnclearReason = 'noFace' | 'noSpeech' | 'lowConfidence' | 'notJudged';
+/**
+ * `notJudged`: the lips alone cannot judge this sound (see `lipsCanJudge`), so no take without a microphone will get a
+ * verdict. `notLoaded`: there was sound, but the listening model did not load.
+ */
+export type UnclearReason = 'noFace' | 'noSpeech' | 'otherWord' | 'lowConfidence' | 'notJudged' | 'notLoaded';
 
 export interface TakeResult {
   readonly status: TakeStatus;
@@ -19,6 +22,8 @@ export interface TakeResult {
   readonly errorKind?: ErrorKind;
   readonly reason?: UnclearReason;
   readonly score: number;
+  /** False when the sound was judged by ear and the picture does not show its lip shape: do not praise the lips then. */
+  readonly lipsShowIt?: boolean;
   /** Frame that best shows the verdict (the evidence still). -1 when there is none. */
   readonly keyFrameIndex: number;
   readonly onset: Onset | null;
@@ -33,46 +38,16 @@ export const ANALYSIS = {
   /** The face must be visible in this share of frames close to the onset. */
   corePreMs: 150,
   minFacePresence: 0.6,
-  topK: 3,
   okMin: 0.5,
   errorMin: 0.4,
   notEnoughMax: 0.25,
   producedMin: 0.25,
 } as const;
 
-interface FrameProbs {
-  readonly index: number;
-  readonly p: ClassProbabilities;
-}
-
-function windowIndices(take: Take, from: number, to: number): readonly [number, number] {
-  const idx = take.frames.flatMap((f, i) => (f.t >= from && f.t <= to ? [i] : []));
-  return idx.length > 0 ? [idx[0] ?? 0, idx[idx.length - 1] ?? 0] : [0, -1];
-}
-
-function facePresence(take: Take, [start, end]: readonly [number, number]): number {
-  const slice = take.frames.slice(start, end + 1);
-  return slice.length === 0 ? 0 : slice.filter((f) => f.features !== null).length / slice.length;
-}
-
-function topKMean(values: readonly number[], k: number): number {
-  const top = [...values].sort((a, b) => b - a).slice(0, k);
-  return top.length === 0 ? 0 : top.reduce((a, b) => a + b, 0) / top.length;
-}
-
-function aggregate(frames: readonly FrameProbs[]): ClassProbabilities {
-  const entries = ARTICULATION_CLASSES.map((c) => [c, topKMean(frames.map((f) => f.p[c]), ANALYSIS.topK)] as const);
-  return Object.fromEntries(entries) as Record<ArticulationClass, number>;
-}
-
 function dominant(agg: ClassProbabilities, producedMin: number): ArticulationClass {
   const visible = ARTICULATION_CLASSES.filter((c) => c !== 'other');
   const best = visible.reduce((a, b) => (agg[b] > agg[a] ? b : a));
   return agg[best] >= producedMin ? best : 'other';
-}
-
-function bestFrame(frames: readonly FrameProbs[], cls: ArticulationClass): number {
-  return frames.reduce((best, f) => (best === null || f.p[cls] > best.p[cls] ? f : best), null as FrameProbs | null)?.index ?? -1;
 }
 
 function unclear(drill: Drill, reason: UnclearReason, onset: Onset | null, window: readonly [number, number]): TakeResult {
@@ -91,6 +66,11 @@ function unclear(drill: Drill, reason: UnclearReason, onset: Onset | null, windo
   };
 }
 
+/** Not for sounds the model is unreliable at, nor for those whose usual mistake looks the same (a Spanish H, a final O). */
+function lipsCanJudge(drill: Drill, model: SoftmaxModel): boolean {
+  return Object.keys(drill.errors).length > 0 && !model.decision?.abstain?.includes(drill.sound);
+}
+
 /** Judges the target sound of one recorded attempt. Never guesses: low evidence → `unclear`. */
 export function analyzeTake(take: Take, drill: Drill, model: SoftmaxModel): TakeResult {
   const onset = detectOnset(take.frames, take.baseline);
@@ -107,13 +87,11 @@ export function judgeAtOnset(take: Take, drill: Drill, model: SoftmaxModel, onse
   const core = windowIndices(take, onset.t - ANALYSIS.corePreMs, onset.t + ANALYSIS.postMs);
   if (facePresence(take, core) < ANALYSIS.minFacePresence) return unclear(drill, 'noFace', onset, window);
 
-  const frames: FrameProbs[] = take.frames.slice(window[0], window[1] + 1).flatMap((f, i) =>
-    f.features ? [{ index: window[0] + i, p: classify(toVector(f.features, take.baseline), model) }] : [],
-  );
-  if (model.decision?.abstain?.includes(drill.sound)) {
-    return { ...unclear(drill, 'notJudged', onset, window), keyFrameIndex: bestFrame(frames, drill.target) };
+  const lips = readLips(take, onset.t - ANALYSIS.preMs, onset.t + ANALYSIS.postMs, model);
+  if (!lipsCanJudge(drill, model)) {
+    return { ...unclear(drill, 'notJudged', onset, window), keyFrameIndex: lips.bestFrame(drill.target) };
   }
-  const agg = aggregate(frames);
+  const agg = lips.shapes;
   const decision: DecisionThresholds = model.decision?.bySound?.[drill.sound] ?? model.decision ?? ANALYSIS;
   const pExpected = agg[drill.target];
   const errorClasses = Object.keys(drill.errors) as ArticulationClass[];
@@ -145,7 +123,7 @@ export function judgeAtOnset(take: Take, drill: Drill, model: SoftmaxModel, onse
     pError,
     ...(errorKind ? { errorKind } : {}),
     score: wordScore(status, errorKind, pExpected, pError),
-    keyFrameIndex: bestFrame(frames, evidence),
+    keyFrameIndex: lips.bestFrame(evidence),
     onset,
     window,
   };

@@ -34,13 +34,13 @@ function table(header: readonly string[], rows: readonly (readonly (string | num
 }
 
 const SAID: Readonly<Record<string, string>> = {
-  'well:ok': 'W — *white, with, one, y*',
-  'well:wAsV': 'V/F instead — *five, v*',
-  'very:ok': 'V/F — *five, v*',
-  'very:vAsW': 'W instead — *white, with, one, y*',
-  'think:ok': 'TH — *three*',
-  'think:thAsS': 'S/Z instead — *set, six, seven, c, z, zero*',
-  'think:thAsF': 'F/V instead — *five, v*',
+  'en-well:ok': 'W — *white, with, one, y*',
+  'en-well:wAsV': 'V/F instead — *five, v*',
+  'en-very:ok': 'V/F — *five, v*',
+  'en-very:vAsW': 'W instead — *white, with, one, y*',
+  'en-think:ok': 'TH — *three*',
+  'en-think:thAsS': 'S/Z instead — *set, six, seven, c, z, zero*',
+  'en-think:thAsF': 'F/V instead — *five, v*',
 };
 
 const OUTCOME_LABEL: Readonly<Record<Outcome, string>> = {
@@ -53,7 +53,7 @@ const OUTCOME_LABEL: Readonly<Record<Outcome, string>> = {
   unclear: 'unclear',
 };
 
-const ORDER = ['well:ok', 'well:wAsV', 'very:ok', 'very:vAsW', 'think:ok', 'think:thAsS', 'think:thAsF'];
+const ORDER = ['en-well:ok', 'en-well:wAsV', 'en-very:ok', 'en-very:vAsW', 'en-think:ok', 'en-think:thAsS', 'en-think:thAsF'];
 
 function sortGroups(groups: readonly CaseGroup[]): CaseGroup[] {
   const key = (g: CaseGroup): number => ORDER.indexOf(`${g.drillId}:${g.expect}`);
@@ -96,7 +96,7 @@ function speakerTable(results: readonly CaseResult[]): string {
       rs.length === 0 ? '·' : pct(rs.filter(hit).length / rs.length);
     const isRight = (r: CaseResult): boolean => r.outcome === r.expect;
     const isWrong = (r: CaseResult): boolean => r.outcome !== r.expect && r.outcome !== 'unclear';
-    const well = own.filter((r) => r.drillId === 'well' && r.expect === 'ok');
+    const well = own.filter((r) => r.drillId === 'en-well' && r.expect === 'ok');
     return [speaker, own.length, shareOf(own, isRight), shareOf(own, isWrong), well.length, shareOf(well, isRight), shareOf(well, isWrong)];
   });
   return table(['speaker', 'cases', 'judged right', 'wrong', '*well* said right', 'judged right', 'wrong'], rows);

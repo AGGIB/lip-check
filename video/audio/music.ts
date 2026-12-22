@@ -54,11 +54,11 @@ const GROOVES = [
   { from: ACCENTS.title, to: ACCENTS.breakdown },
   { from: ACCENTS.finale, to: ACCENTS.end },
 ] as const;
-/** Layers that join later, so the montage keeps climbing: the arpeggio with the verdict, its octave with the share. */
+/** Layers that join later, so the montage keeps climbing: the arpeggio with the verdict, its octave with the cards. */
 const ARP_FROM = shotStartOf('verdict');
-const LIFT_FROM = shotStartOf('share');
+const LIFT_FROM = shotStartOf('cards');
 /** Shots that arrive on a whip pan get a whoosh. */
-const WHOOSHED = new Set(['reads', 'macro', 'record', 'verdict', 'proof', 'clean', 'score', 'share', 'dare', 'message', 'friend', 'device']);
+const WHOOSHED = new Set(['lips', 'ear', 'record', 'verdict', 'proof', 'spanish', 'practice', 'cards', 'dare', 'message', 'friend', 'device']);
 
 function shotStartOf(id: string): number {
   const shot = SHOTS.find((s) => s.id === id);

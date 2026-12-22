@@ -1,5 +1,6 @@
 import type { TakeFrame } from '../lips/onset';
 import type { Point } from '../lips/types';
+import type { TakeAudio } from '../judge/judgeWord';
 import { captureCrop, mouthCropBox, type CropBox } from './mouthCrop';
 
 export const RECORDING = {
@@ -28,6 +29,8 @@ export interface RecordedFrame extends TrackedFrame {
 export interface RecordedTake {
   readonly frames: readonly RecordedFrame[];
   readonly startedAt: number;
+  /** The sound of the take, on the same clock as its frames; null without a microphone. */
+  readonly audio: TakeAudio | null;
 }
 
 interface LevelFrame {
@@ -109,7 +112,7 @@ export class TakeRecorder {
     this.recording = [];
     const crops = await Promise.all(pending.map((p) => p.crop));
     const frames = pending.map((p, i) => ({ ...p.frame, cropBox: p.cropBox, crop: crops[i] ?? null }));
-    return { frames, startedAt };
+    return { frames, startedAt, audio: null };
   }
 
   dispose(): void {

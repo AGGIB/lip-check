@@ -20,7 +20,7 @@
   overflow: clip;
   border-radius: 48px;
   background: var(--night);
-  /* The app's vw-based tokens, resolved for a 390-px-wide screen. */
+  /* The app's vw-based sizes, resolved for a 390-px-wide screen. */
   --text-hero: 93.6px;
   --text-word: 62.4px;
   --text-giant: 81.9px;
@@ -136,16 +136,11 @@
 }
 
 .phone .stage--dimmed .stage__camera canvas {
-  filter: brightness(0.55) saturate(0.8);
+  filter: brightness(0.6) saturate(0.8);
 }
 
-.phone .chip__dot {
+.phone .chip--live .chip__dot {
   opacity: var(--blink, 1);
-}
-
-.phone .record--on::before {
-  opacity: var(--pulse-opacity, 0);
-  transform: scale(var(--pulse-scale, 1));
 }
 
 .phone .sheet-slot {
@@ -156,8 +151,15 @@
 }
 
 .phone .sheet {
-  max-height: 86%;
   overflow: clip;
+}
+
+.phone .sheet .cw {
+  --cw-size: 58.5px;
+}
+
+.phone .sheet__word {
+  font-size: 58.5px;
 }
 
 .tap {

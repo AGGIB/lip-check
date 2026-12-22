@@ -1,0 +1,28 @@
+.courses {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin: 0;
+  padding: 4px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: rgba(28, 22, 18, 0.12);
+}
+
+.courses__option span {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  border-radius: var(--radius-pill);
+  font-weight: 650;
+  cursor: pointer;
+  transition: background-color var(--dur) var(--ease-out);
+}
+
+.courses__option input:checked + span {
+  background: var(--paper);
+}
+
+.courses__option input:focus-visible + span {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}

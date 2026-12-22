@@ -1,45 +1,63 @@
 import { describe, expect, it } from 'vitest';
-import { drillById, misheard, PRACTICE, SUBSTITUTE, TEST_DRILLS } from './drills';
+import { COURSES, drillById, misheard, PRACTICE, SOUNDS, SUBSTITUTE, TEST_DRILLS, wordParts, type Drill, type MistakeKind } from './drills';
 
-const get = (id: string) => {
+function get(id: string): Drill {
   const drill = drillById(id);
-  if (!drill) throw new Error(`missing drill ${id}`);
+  if (!drill) throw new Error(`no drill ${id}`);
   return drill;
-};
+}
+
+const ALL = Object.values(PRACTICE).flat();
 
 describe('misheard', () => {
-  it('spells the word the way the mistake makes it sound', () => {
-    expect(misheard(get('well'), 'wAsV')).toBe('vell');
-    expect(misheard(get('very'), 'vAsW')).toBe('wery');
-    expect(misheard(get('think'), 'thAsS')).toBe('sink');
-    expect(misheard(get('three'), 'thAsF')).toBe('free');
+  it('shows what a native speaker hears', () => {
+    expect(misheard(get('en-well'), 'wAsV').word).toBe('vell');
+    expect(misheard(get('en-very'), 'vAsW').word).toBe('wery');
+    expect(misheard(get('en-think'), 'thAsS')).toMatchObject({ word: 'sink', meaning: { ru: 'тонуть' } });
+    expect(misheard(get('es-amigo'), 'oAsA')).toMatchObject({ word: 'amiga', meaning: { ru: 'подруга' } });
   });
 
-  it('keeps the word when the lips only moved too little', () => {
-    expect(misheard(get('well'), 'notEnough')).toBe('well');
+  it('keeps the word when the sound was only almost right', () => {
+    expect(misheard(get('en-well'), 'notEnough')).toEqual({ word: 'well' });
   });
 });
 
-describe('drills', () => {
-  it('tests each sound exactly once, starting with the classic "vell"', () => {
-    expect(TEST_DRILLS.map((d) => d.sound)).toEqual(['W', 'TH', 'V']);
-    expect(TEST_DRILLS[0]?.word).toBe('well');
+describe('wordParts', () => {
+  it('marks the judged letters at the start or at the end', () => {
+    expect(wordParts(get('en-think'))).toEqual({ before: '', sound: 'th', after: 'ink' });
+    expect(wordParts(get('es-amigo'))).toEqual({ before: 'amig', sound: 'o', after: '' });
+  });
+});
+
+describe('courses', () => {
+  it('test one word per sound, the best-known mistake first', () => {
+    expect(TEST_DRILLS.en.map((d) => d.word)).toEqual(['well', 'think', 'very']);
+    expect(TEST_DRILLS.es.map((d) => d.word)).toEqual(['vino', 'hola', 'amigo']);
+    for (const course of COURSES) expect(TEST_DRILLS[course].map((d) => d.sound)).toEqual(SOUNDS[course]);
   });
 
-  it('pairs every sound with the lip shape it needs and the shapes that betray a substitute', () => {
-    expect(get('west').target).toBe('round');
-    expect(get('west').errors).toEqual({ lipTeeth: 'wAsV' });
-    expect(get('voice').target).toBe('lipTeeth');
-    expect(get('thumb').target).toBe('dental');
-    expect(get('thumb').soundLetters).toBe(2);
+  it('give every sound five different practice words that really contain it', () => {
+    for (const [sound, drills] of Object.entries(PRACTICE)) {
+      expect(new Set(drills.map((d) => d.word)).size, sound).toBe(5);
+      for (const d of drills) expect(d.sound).toBe(sound);
+    }
+    expect(PRACTICE.TH.every((d) => wordParts(d).sound === 'th')).toBe(true);
+    expect(PRACTICE.B.every((d) => wordParts(d).sound === 'v')).toBe(true);
+    expect(PRACTICE.O.every((d) => wordParts(d).sound === 'o')).toBe(true);
   });
 
-  it('has five practice words per sound and no unknown ids', () => {
-    expect(Object.values(PRACTICE).every((list) => list.length === 5)).toBe(true);
-    expect(drillById('nope')).toBeUndefined();
+  it('use unique ids and explain every mistake the lips can show', () => {
+    expect(new Set(ALL.map((d) => d.id)).size).toBe(ALL.length);
+    for (const d of ALL) for (const kind of Object.values(d.errors)) expect(d.heard[kind], `${d.id} ${kind}`).toBeDefined();
   });
 
-  it('names a substitute letter for every real mistake', () => {
-    expect(SUBSTITUTE).toEqual({ wAsV: 'v', vAsW: 'w', thAsS: 's', thAsF: 'f' });
+  it('name each substitution with the letter it sounds like', () => {
+    for (const d of ALL) {
+      for (const kind of Object.keys(d.heard) as MistakeKind[]) expect(SUBSTITUTE[kind], kind).toMatch(/^[a-z]$/);
+    }
   });
+});
+
+it('returns undefined for unknown ids', () => {
+  expect(drillById('nope')).toBeUndefined();
 });

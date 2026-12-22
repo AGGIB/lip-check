@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { challengeUrl, decodeChallenge, encodeChallenge, sanitizeName, type Challenge } from './challenge';
 
-const sample: Challenge = { v: 1, name: 'Айдос', score: 64, sounds: { W: 31, TH: 72, V: 89 } };
+const sample: Challenge = { v: 1, name: 'Айдос', course: 'en', score: 64, sounds: { W: 31, TH: 72, V: 89 } };
 
 describe('challenge links', () => {
   it('round-trips through the URL-safe token', () => {
@@ -31,10 +31,22 @@ describe('challenge links', () => {
     ['unknown version', { ...sample, v: 2 }],
     ['unknown sound', { ...sample, sounds: { R: 10 } }],
     ['bad sound score', { ...sample, sounds: { W: -1 } }],
+    ['a sound from the other language', { ...sample, course: 'es' }],
+    ['unknown course', { ...sample, course: 'fr' }],
     ['name not a string', { ...sample, name: 42 }],
   ])('rejects a payload with %s', (_label, payload) => {
     const token = encodeChallenge(payload as unknown as Challenge);
     expect(decodeChallenge(token)).toBeNull();
+  });
+
+  it('opens links made before Spanish was added as English', () => {
+    const { course: _course, ...old } = sample;
+    expect(decodeChallenge(encodeChallenge(old as Challenge))).toEqual(sample);
+  });
+
+  it('carries Spanish results', () => {
+    const es: Challenge = { v: 1, name: 'Dana', course: 'es', score: 80, sounds: { B: 70, H: 90, O: 80 } };
+    expect(decodeChallenge(encodeChallenge(es))).toEqual(es);
   });
 
   it('sanitises the name instead of trusting it', () => {

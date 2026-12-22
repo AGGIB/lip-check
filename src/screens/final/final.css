@@ -6,70 +6,81 @@
   overflow-y: auto;
 }
 
-.final__hero {
-  padding: var(--space-3) var(--space-5) var(--space-5);
+.final--empty {
+  background: var(--course);
 }
 
-.final__hero--empty {
+.final__none {
   display: grid;
   gap: var(--space-4);
+  margin: auto 0;
+  padding: var(--space-5);
 }
 
-.final__score {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-3);
+.final__title {
   margin: 0;
-}
-
-.final__number {
   font-family: var(--font-display);
   font-weight: 800;
-  font-size: clamp(6.5rem, 36vw, 8.75rem);
-  line-height: 0.85;
-  letter-spacing: -0.07em;
-}
-
-.final__outof {
-  font-weight: 650;
-  font-size: var(--text-lead);
-  color: var(--ink-2);
-}
-
-.final__tier {
-  margin: var(--space-4) 0 0;
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: var(--text-title);
-  line-height: 1.15;
-  letter-spacing: -0.03em;
+  font-size: 2rem;
+  line-height: 1.06;
+  letter-spacing: -0.045em;
 }
 
 .final__lead {
   margin: 0;
   font-size: var(--text-lead);
   line-height: 1.45;
-  color: var(--ink-2);
 }
 
 .final__judged {
-  margin: var(--space-1) 0 0;
+  margin: var(--space-3) var(--space-5) 0;
   font-size: var(--text-small);
   color: var(--ink-2);
 }
 
 .final__vs {
-  margin: var(--space-4) 0 0;
-  padding: var(--space-3) var(--space-4);
-  border-radius: 16px;
-  font-weight: 600;
+  margin: var(--space-1) var(--space-5) var(--space-3);
+  font-weight: 650;
+  font-size: var(--text-lead);
+  line-height: 1.35;
+}
+
+/* The collectible card, held up like something you would pin to a wall */
+.card {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-2) var(--space-5) 0;
+}
+
+.card__canvas {
+  width: 100%;
+  height: auto;
+  border-radius: 22px;
+}
+
+.card__error {
+  margin: 0;
   line-height: 1.4;
-  background: var(--orange-tint);
+  color: var(--bad-ink);
+}
+
+/* What to do about it, right under the card */
+.fix {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-5) 0;
+}
+
+.fix__body {
+  margin: 0;
+  font-size: var(--text-small);
+  line-height: 1.4;
+  text-align: center;
 }
 
 /* Word-by-word report */
 .rows {
-  margin: 0;
+  margin: var(--space-5) 0 0;
   padding: 0 var(--space-5);
   list-style: none;
 }
@@ -96,7 +107,10 @@
 }
 
 .row__sound {
-  color: var(--orange-press);
+  text-decoration: underline;
+  text-decoration-color: var(--course);
+  text-decoration-thickness: 5px;
+  text-underline-offset: 3px;
 }
 
 .row__status {
@@ -111,6 +125,10 @@
 
 .row--bad .row__status {
   color: var(--bad-ink);
+}
+
+.row--almost .row__status {
+  color: #8a5a00;
 }
 
 .row__score {
@@ -185,12 +203,20 @@
   letter-spacing: -0.02em;
 }
 
+.challenge__body {
+  margin: 0;
+  line-height: 1.4;
+}
+
 .challenge__status {
-  min-height: 1.4em;
   margin: 0;
   font-size: var(--text-small);
   font-weight: 600;
   color: var(--good-ink);
+}
+
+.challenge__status:empty {
+  display: none;
 }
 
 .field {
@@ -224,7 +250,7 @@
   margin: var(--space-6) var(--space-5) var(--space-4);
   padding: var(--space-5);
   border-radius: var(--radius-sheet);
-  background: var(--orange);
+  background: var(--course);
 }
 
 .oki__title {

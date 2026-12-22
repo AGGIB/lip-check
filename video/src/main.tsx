@@ -6,12 +6,14 @@ import { createRoot } from 'react-dom/client';
 import { I18nProvider } from '../../src/i18n/I18n';
 import '../../src/styles/tokens.css';
 import '../../src/styles/global.css';
+import { canSpeak } from '../../src/voice/speaker';
 import { DURATION_S, FPS } from '../timeline';
 import type { Lang } from './copy';
 import { loadFootage, type Footage } from './footage';
 import { buildSession, FOOTAGE_IDS, type Session } from './session';
 import { Video } from './Video';
 import './video.css';
+import { loadVoice, type Voice } from './voice';
 
 /** The renderer drives the page through this: seek to an exact time, then take a screenshot. */
 export interface LaunchVideoApi {
@@ -27,6 +29,8 @@ declare global {
 }
 
 const FRAME = { w: 1920, h: 1080 } as const;
+/** The app's own canvases (target mouth, close-ups) draw this much finer: the camera pushes in on them. */
+const APP_DENSITY = 2;
 /** Every face and weight the video uses, Latin and Cyrillic, loaded before the first frame. */
 const FONTS = [
   '800 100px "Unbounded Variable"',
@@ -51,6 +55,15 @@ function setClock(t: number): void {
 function subscribe(notify: () => void): () => void {
   clock.listeners.add(notify);
   return () => clock.listeners.delete(notify);
+}
+
+/** The app shows its "hear it" buttons only once the browser has loaded its voices, which takes a moment. */
+const VOICES_TIMEOUT_MS = 20_000;
+async function nativeVoices(): Promise<void> {
+  const deadline = performance.now() + VOICES_TIMEOUT_MS;
+  while (!canSpeak('en') && performance.now() < deadline) {
+    await new Promise((resolve) => window.setTimeout(resolve, 100));
+  }
 }
 
 const nextPaint = (): Promise<void> => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
@@ -87,12 +100,15 @@ function play(): void {
 }
 
 async function start(): Promise<void> {
+  Object.defineProperty(window, 'devicePixelRatio', { value: APP_DENSITY });
   const params = new URLSearchParams(window.location.search);
   const lang: Lang = params.get('lang') === 'ru' ? 'ru' : 'en';
   document.documentElement.lang = lang;
   await Promise.all(FONTS.map((font) => document.fonts.load(font, 'Aa Бб 0')));
   const footage = new Map<string, Footage>(await Promise.all(FOOTAGE_IDS.map(async (id) => [id, await loadFootage(id)] as const)));
-  const session = buildSession(lang, footage);
+  const voice: Voice = await loadVoice('/video/media/white.wav');
+  await nativeVoices();
+  const session = buildSession(lang, footage, voice);
   const root = document.getElementById('root');
   if (!root) throw new Error('#root missing from video/index.html');
   flushSync(() =>

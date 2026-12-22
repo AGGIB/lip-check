@@ -1,29 +1,31 @@
 import { expect, test, type Page } from '@playwright/test';
 
 /**
- * The whole loop on a real face: Chrome's fake camera plays a GRID speaker (tests/e2e/fixtures.setup.ts).
- * The words are not the ones the speaker says, so the test checks that every step produces a verdict and the loop
- * closes (score → challenge link → friend's banner), not which verdict comes out.
+ * The whole loop on a real face and a real voice: Chrome's fake camera plays a GRID speaker and the fake microphone says
+ * "white" over and over (tests/e2e/fixtures.setup.ts). "well" should therefore sound right and "very" like "wery".
  */
 
 const ADVANCE = /Пропустить слово|Следующее слово|Показать результат/;
-/** The model answers "try again" whenever it is unsure, so the test retries like a learner would. */
+/** The app asks again when a take caught only half of the looping word, so the test retries like a learner would. */
 const MAX_TAKES = 4;
 
-async function sayWord(page: Page, index: number): Promise<void> {
+async function sayWord(page: Page, name: string): Promise<string> {
   const record = page.locator('.record');
   const sheet = page.getByTestId('result-sheet');
+  const title = sheet.getByRole('heading', { level: 2 });
   for (let take = 1; ; take++) {
-    await expect(record, `word ${index + 1}, take ${take}: ready to record`).toBeEnabled({ timeout: 45_000 });
+    await expect(record, `${name}, take ${take}: ready to record`).toBeEnabled({ timeout: 45_000 });
     await record.click();
-    await expect(sheet, `word ${index + 1}, take ${take}: verdict`).toBeVisible({ timeout: 20_000 });
-    const unsure = await sheet.getByRole('heading', { name: 'Не получилось разглядеть' }).isVisible();
-    if (!unsure || take === MAX_TAKES) break;
-    await sheet.getByRole('button', { name: 'Ещё раз' }).click();
+    await expect(sheet, `${name}, take ${take}: verdict`).toBeVisible({ timeout: 20_000 });
+    const verdict = (await title.textContent()) ?? '';
+    if (verdict !== 'Не получилось разобрать' || take === MAX_TAKES) {
+      await sheet.getByRole('button', { name: ADVANCE }).click();
+      await expect(sheet).toHaveCount(0);
+      return verdict;
+    }
+    await sheet.getByRole('button', { name: 'Еще раз' }).click();
     await expect(sheet).toHaveCount(0);
   }
-  await sheet.getByRole('button', { name: ADVANCE }).click();
-  await expect(sheet).toHaveCount(0);
 }
 
 test.beforeEach(async ({ page }) => {
@@ -33,19 +35,22 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test('calibrates, judges three words and sends a challenge a friend can open', async ({ page }) => {
+test('hears the difference between W and V, reports it and sends a challenge a friend can open', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/');
   await page.getByRole('button', { name: 'Проверить акцент' }).click();
-  await page.getByRole('button', { name: 'Включить камеру' }).click();
   await expect(page.getByTestId('calibration-status')).toHaveText('Губы на месте', { timeout: 45_000 });
 
-  for (const index of [0, 1, 2]) await sayWord(page, index);
+  expect(await sayWord(page, 'well'), 'a true W').toBe('Звучит чисто');
+  await sayWord(page, 'think');
+  expect(await sayWord(page, 'very'), 'a W instead of V').toBe('Носитель слышит');
 
-  const score = page.locator('.final__number');
-  await expect(score, 'at least one word was judged').toBeVisible();
-  const value = Number(await score.textContent());
-  expect(value).toBeGreaterThanOrEqual(0);
-  expect(value).toBeLessThanOrEqual(100);
+  const card = page.getByRole('img', { name: /^Карточка: \d+ из 100/ });
+  await expect(card).toBeVisible();
+  const value = Number(/\d+/.exec((await card.getAttribute('aria-label')) ?? '')?.[0]);
+  expect(value).toBeGreaterThan(0);
+  expect(value).toBeLessThan(100);
 
   await page.locator('.challenge .field__input').fill('Aidos');
   await page.getByRole('button', { name: 'Скопировать ссылку' }).click();
@@ -54,8 +59,23 @@ test('calibrates, judges three words and sends a challenge a friend can open', a
   const link = /https?:\/\/\S+#\/c\/[\w-]+/.exec(copied)?.[0];
   expect(link, `a challenge link in "${copied}"`).toBeTruthy();
 
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Поделиться карточкой' }).click();
+  expect((await download).suggestedFilename()).toMatch(/\.png$/);
+
   await page.goto(link ?? '/');
   const banner = page.getByTestId('challenge-banner');
   await expect(banner).toContainText('Aidos');
   await expect(banner).toContainText(String(value));
+  expect(errors, 'errors thrown on the page').toEqual([]);
+});
+
+test('trains one sound in five words, shows before and after, and keeps the progress', async ({ page }) => {
+  await page.goto('/#/practice/W');
+  await expect(page.getByTestId('calibration-status')).toHaveText('Губы на месте', { timeout: 45_000 });
+  for (let i = 1; i <= 5; i++) await sayWord(page, `practice word ${i}`);
+
+  await expect(page.getByRole('img', { name: /^Первый круг пройден\. Стало \d+\.$/ })).toBeVisible();
+  await page.getByRole('button', { name: 'На главную' }).click();
+  await expect(page.getByRole('button', { name: /^Звук W, лучший результат \d+ из 100$/ })).toBeVisible();
 });
