@@ -38,6 +38,8 @@ export const en: Readonly<Record<StringKey, string>> = {
   'cal.closer': 'Come closer: your lips should fill more of the frame.',
   'cal.hold': 'Relax your lips and hold still for a second.',
   'cal.ready': 'Lips locked in',
+  'cal.offline': 'Check your internet',
+  'cal.retry': 'Try again',
   'cal.modelError': 'Face tracking could not start on this device. Try the latest Chrome or Safari.',
 
   'word.progress': 'Word {i} of {n}',

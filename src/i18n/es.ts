@@ -38,6 +38,8 @@ export const es: Readonly<Record<StringKey, string>> = {
   'cal.closer': 'Acércate: tus labios deben ocupar más pantalla.',
   'cal.hold': 'Relaja los labios y no te muevas un segundo.',
   'cal.ready': 'Labios listos',
+  'cal.offline': 'Revisa tu conexión',
+  'cal.retry': 'Reintentar',
   'cal.modelError': 'El reconocimiento facial no funciona en este dispositivo. Prueba con la última versión de Chrome o Safari.',
 
   'word.progress': 'Palabra {i} de {n}',

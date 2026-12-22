@@ -84,3 +84,53 @@ test('tries again when the early download was cut off', async ({ page }) => {
   await page.getByRole('button', { name: 'Включить камеру' }).click();
   await expect(page.getByTestId('calibration-status')).toHaveText(SEARCHING, { timeout: 45_000 });
 });
+
+const NETWORK_ERROR = 'Проверь интернет';
+const PHONE_ERROR = 'Распознавание лица не запустилось на этом устройстве';
+
+test('says to check the internet when the download breaks, and goes on after a retry', async ({ page }) => {
+  await page.addInitScript(fakeCamera, { delayMs: 0, micBlocked: false });
+  let online = false;
+  let refused = 0;
+  await page.route(MODEL, (route) => {
+    if (online) return route.continue();
+    refused += 1;
+    return route.abort('internetdisconnected');
+  });
+  const alert = page.getByRole('alert');
+  const retry = page.getByRole('button', { name: 'Повторить' });
+  await page.goto('/');
+  await page.getByRole('button', START).click();
+  await page.getByRole('button', { name: 'Включить камеру' }).click();
+  await expect(alert).toHaveText(NETWORK_ERROR);
+
+  const before = refused; // the early downloads have been refused too, by now all of them
+  await retry.click();
+  await expect.poll(() => refused, 'the retry really asks again').toBe(before + 1);
+  await expect(alert).toHaveText(NETWORK_ERROR);
+
+  online = true;
+  await retry.click();
+  await expect(page.getByTestId('calibration-status')).toHaveText(SEARCHING, { timeout: 45_000 });
+  await expect(alert).toHaveCount(0);
+});
+
+test('blames the network when it goes away right after the download', async ({ page, context }) => {
+  await page.addInitScript(fakeCamera, { delayMs: 0, micBlocked: false });
+  await page.route('**/vision_wasm_internal.js', async (route) => {
+    await context.setOffline(true);
+    await route.abort('internetdisconnected');
+  });
+  await page.goto('/#/test/en');
+  await page.getByRole('button', { name: 'Включить камеру' }).click();
+  await expect(page.getByRole('alert')).toHaveText(NETWORK_ERROR, { timeout: 45_000 });
+});
+
+test('still blames the phone when the files are here but face tracking does not start', async ({ page }) => {
+  await page.addInitScript(fakeCamera, { delayMs: 0, micBlocked: false });
+  await page.route(ENGINE, (route) => route.fulfill({ body: 'not an engine', contentType: 'application/wasm' }));
+  await page.goto('/#/test/en');
+  await page.getByRole('button', { name: 'Включить камеру' }).click();
+  await expect(page.getByRole('alert')).toContainText(PHONE_ERROR, { timeout: 45_000 });
+  await expect(page.getByRole('button', { name: 'Повторить' })).toHaveCount(0);
+});

@@ -22,6 +22,14 @@ export interface CameraFiles {
   readonly modelBytes: Uint8Array;
 }
 
+/** The files did not arrive: the network is to blame, not the phone. */
+export class CameraDownloadError extends Error {
+  constructor(cause: unknown) {
+    super(`camera files did not load: ${cause instanceof Error ? cause.message : String(cause)}`, { cause });
+    this.name = 'CameraDownloadError';
+  }
+}
+
 interface CameraFilesDownload {
   /** Starts the download, or joins the one that is running or done. A failed one can be started again. */
   readonly load: () => Promise<CameraFiles>;
@@ -83,7 +91,7 @@ export function createCameraFiles(fetchFile: FetchFile): CameraFilesDownload {
       attempt.abort(); // the other file is useless now and would slow a retry down
       running = null;
       show(0);
-      throw error;
+      throw new CameraDownloadError(error);
     }
   };
 

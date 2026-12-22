@@ -28,6 +28,19 @@ export function CalibrationPanel({ session, onCalibrated, onBack }: CalibrationP
   const { hint, step } = useCalibration(session.tracker, session.video, onCalibrated);
   const percent = useSyncExternalStore(cameraFiles.subscribe, cameraFiles.percent);
 
+  if (session.status === 'offline') {
+    return (
+      <div className="calib">
+        <p className="calib__status" role="alert">
+          {t('cal.offline')}
+        </p>
+        <button type="button" className="btn btn--primary" onClick={session.retry}>
+          {t('cal.retry')}
+        </button>
+      </div>
+    );
+  }
+
   if (session.status === 'error') {
     return (
       <div className="calib">

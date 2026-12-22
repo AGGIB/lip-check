@@ -1,6 +1,6 @@
 import { statSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import { CAMERA_FILES, createCameraFiles } from './cameraFiles';
+import { CAMERA_FILES, CameraDownloadError, createCameraFiles } from './cameraFiles';
 
 /** A response whose body the test feeds by hand, like a slow connection would. */
 function slowResponse() {
@@ -143,6 +143,16 @@ describe('camera files', () => {
     await failed;
 
     expect(signals.map((signal) => signal?.aborted)).toEqual([true, true]);
+  });
+
+  it('marks a failure as a download failure, so the screen can blame the network and not the phone', async () => {
+    const lost = new TypeError('Failed to fetch');
+    const failure = await createCameraFiles(async () => Promise.reject(lost))
+      .load()
+      .catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(CameraDownloadError);
+    expect((failure as Error).cause).toBe(lost);
   });
 
   it('does not take an error page for a file', async () => {
