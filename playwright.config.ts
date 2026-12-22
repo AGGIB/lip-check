@@ -29,7 +29,7 @@ export default defineConfig({
   },
   projects: [
     { name: 'fixtures', testMatch: 'fixtures.setup.ts' },
-    { name: 'static', testMatch: 'app.spec.ts', use: phone },
+    { name: 'static', testMatch: ['app.spec.ts', 'loading.spec.ts'], use: phone },
     {
       name: 'grid-face',
       testMatch: 'flow.spec.ts',

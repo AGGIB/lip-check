@@ -11,7 +11,7 @@ const CSP = [
   "img-src 'self' data: blob:",
   "media-src 'self' blob:",
   "font-src 'self'",
-  "connect-src 'self'",
+  "connect-src 'self' blob:", // MediaPipe reads its engine from the bytes src/tracking/cameraFiles.ts has downloaded
   "worker-src 'self' blob:",
   "object-src 'none'",
   "base-uri 'self'",
@@ -49,6 +49,7 @@ export default defineConfig({
         'src/app/flowReducer.ts',
         'src/analytics/**',
         'src/drills/**',
+        'src/tracking/cameraFiles.ts',
         'src/tracking/takeRecorder.ts',
         'src/tracking/presence.ts',
         'src/tracking/pcmRing.ts',

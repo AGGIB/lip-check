@@ -5,13 +5,30 @@ import { IntroScreen } from '../screens/IntroScreen';
 import type { Challenge } from '../share/challenge';
 import { SOUND_SPEC, type Course, type Sound } from '../drills/drills';
 import { useProgress } from '../progress/useProgress';
+import { cameraFiles } from '../tracking/cameraFiles';
+import { loadVoiceModel } from '../voice/model';
 import { ErrorBoundary } from './ErrorBoundary';
+import { reportError } from './reportError';
 import { parseRoute, routeToHash, type Route } from './routes';
 import { useCourse } from './useCourse';
 
 // The camera test (MediaPipe, ~2/3 of the JS) loads on demand; the intro starts fetching it right away.
 const loadTestFlow = () => import('../screens/test/TestFlow');
 const TestFlow = lazy(() => loadTestFlow().then((m) => ({ default: m.TestFlow })));
+
+const savesTraffic = (): boolean => (navigator as { connection?: { saveData?: boolean } }).connection?.saveData === true;
+
+/** Fetches the camera test, lightest part first, so that it is ready by the time the learner has read the intro. */
+async function warmUp(): Promise<void> {
+  try {
+    await loadTestFlow();
+    if (savesTraffic()) return;
+    await loadVoiceModel();
+    await cameraFiles.load();
+  } catch (error: unknown) {
+    reportError('loading the camera test early', error); // the test tries again when it opens
+  }
+}
 
 function useHashRoute(): readonly [Route, (route: Route) => void] {
   const [route, setRoute] = useState<Route>(() => parseRoute(window.location.hash));
@@ -73,8 +90,8 @@ export function App() {
   }, [navigate]);
 
   useEffect(() => {
-    void loadTestFlow(); // warm the chunk while the learner reads the intro
-  }, []);
+    if (route.name !== 'funnel') void warmUp(); // downloads each part once, however often the learner comes back
+  }, [route.name]);
 
   return (
     <main className="device" data-course={course}>

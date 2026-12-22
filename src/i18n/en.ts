@@ -32,6 +32,7 @@ export const en: Readonly<Record<StringKey, string>> = {
   'perm.retry': 'Try again',
   'perm.back': 'Back',
 
+  'cal.downloading': 'Loading lip tracking',
   'cal.loading': 'Getting the camera ready',
   'cal.searching': 'Looking for your face. Hold the phone at eye level.',
   'cal.closer': 'Come closer: your lips should fill more of the frame.',

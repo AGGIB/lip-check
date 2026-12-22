@@ -309,6 +309,27 @@
   background: var(--course);
 }
 
+.calib__load {
+  width: 100%;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: var(--text-word);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  letter-spacing: -0.05em;
+  color: var(--course);
+}
+
+.calib__load::after {
+  content: '';
+  display: block;
+  height: 6px;
+  margin-top: var(--space-4);
+  border-radius: var(--radius-pill);
+  background: linear-gradient(var(--course) 0 0) no-repeat rgba(246, 238, 230, 0.2);
+  background-size: calc(100% * var(--loaded)) 100%;
+}
+
 .calib--done .calib__meter span {
   background: var(--good-poster);
 }

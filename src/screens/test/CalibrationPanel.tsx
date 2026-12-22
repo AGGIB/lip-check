@@ -1,7 +1,9 @@
+import { useSyncExternalStore, type CSSProperties } from 'react';
 import { useI18n } from '../../i18n/I18n';
 import type { StringKey } from '../../i18n/strings';
 import type { CalibrationHint } from '../../lips/calibration';
 import type { Baseline } from '../../lips/types';
+import { cameraFiles } from '../../tracking/cameraFiles';
 import type { LipSession } from '../../tracking/useLipSession';
 import { CALIBRATION_STEPS, useCalibration } from './useCalibration';
 
@@ -24,6 +26,7 @@ const STEPS = Array.from({ length: CALIBRATION_STEPS }, (_, i) => i);
 export function CalibrationPanel({ session, onCalibrated, onBack }: CalibrationPanelProps) {
   const { t } = useI18n();
   const { hint, step } = useCalibration(session.tracker, session.video, onCalibrated);
+  const percent = useSyncExternalStore(cameraFiles.subscribe, cameraFiles.percent);
 
   if (session.status === 'error') {
     return (
@@ -39,6 +42,24 @@ export function CalibrationPanel({ session, onCalibrated, onBack }: CalibrationP
   }
 
   const loading = session.status !== 'ready';
+  if (loading && percent < 100) {
+    return (
+      <div className="calib">
+        <div
+          className="calib__load"
+          role="progressbar"
+          aria-label={t('cal.downloading')}
+          aria-valuenow={percent}
+          style={{ '--loaded': percent / 100 } as CSSProperties}
+        >
+          {percent}%
+        </div>
+        <p className="calib__status" aria-live="polite" data-testid="calibration-status">
+          {t('cal.downloading')}
+        </p>
+      </div>
+    );
+  }
   const done = hint === 'ready';
   return (
     <div className={`calib ${done ? 'calib--done' : ''}`}>

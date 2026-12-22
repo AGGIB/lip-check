@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { fakeCamera, trackStates } from './fakeCamera';
 
 /** No camera needed: the intro, both languages, saved progress, challenge links and layout. */
 
@@ -88,23 +89,6 @@ test('opens the funnel dashboard', async ({ page }) => {
   await page.goto('/#/funnel');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 });
-
-/** A camera made of a canvas. Every track it hands out is kept in `window.tracks`. */
-const fakeCamera = ({ delayMs, micBlocked }: { readonly delayMs: number; readonly micBlocked: boolean }): void => {
-  const tracks: MediaStreamTrack[] = [];
-  Object.assign(window, { tracks });
-  navigator.permissions.query = () => Promise.resolve({ state: 'prompt' } as PermissionStatus);
-  navigator.mediaDevices.getUserMedia = async (asked) => {
-    if (micBlocked && asked?.audio) throw new DOMException('microphone blocked', 'NotAllowedError');
-    await new Promise((resolve) => setTimeout(resolve, delayMs));
-    const canvas = document.createElement('canvas');
-    canvas.getContext('2d')?.fillRect(0, 0, 10, 10);
-    const stream = canvas.captureStream(10);
-    tracks.push(...stream.getTracks());
-    return stream;
-  };
-};
-const trackStates = (): string[] => (window as unknown as { tracks: MediaStreamTrack[] }).tracks.map((track) => track.readyState);
 
 test('turns the camera off when it opens after the learner has left', async ({ page }) => {
   await page.addInitScript(fakeCamera, { delayMs: 700, micBlocked: false });

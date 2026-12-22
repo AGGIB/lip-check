@@ -32,6 +32,7 @@ export const es: Readonly<Record<StringKey, string>> = {
   'perm.retry': 'Reintentar',
   'perm.back': 'Atrás',
 
+  'cal.downloading': 'Cargando la lectura de labios',
   'cal.loading': 'Preparando la cámara',
   'cal.searching': 'Buscando tu cara. Pon el móvil a la altura de los ojos.',
   'cal.closer': 'Acércate: tus labios deben ocupar más pantalla.',

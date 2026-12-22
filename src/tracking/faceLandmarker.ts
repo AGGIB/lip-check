@@ -1,13 +1,12 @@
 import { FaceLandmarker, FilesetResolver, type FaceLandmarkerOptions } from '@mediapipe/tasks-vision';
+import { cameraFiles } from './cameraFiles';
 
 // Self-hosted runtime + model (copied by scripts/copy-mediapipe.mjs / downloaded into public/models).
-const BASE = import.meta.env.BASE_URL;
-const WASM_PATH = `${BASE}mediapipe/wasm`;
-const MODEL_PATH = `${BASE}models/face_landmarker.task`;
+const WASM_PATH = `${import.meta.env.BASE_URL}mediapipe/wasm`;
 
-function options(delegate: 'GPU' | 'CPU'): FaceLandmarkerOptions {
+function options(modelAssetBuffer: Uint8Array, delegate: 'GPU' | 'CPU'): FaceLandmarkerOptions {
   return {
-    baseOptions: { modelAssetPath: MODEL_PATH, delegate },
+    baseOptions: { modelAssetBuffer, delegate },
     runningMode: 'VIDEO',
     numFaces: 1,
     outputFaceBlendshapes: true,
@@ -19,12 +18,13 @@ function options(delegate: 'GPU' | 'CPU'): FaceLandmarkerOptions {
 
 /** A fresh landmarker (VIDEO mode needs strictly increasing timestamps, so independent streams need their own). */
 export async function createFaceLandmarker(): Promise<FaceLandmarker> {
-  const fileset = await FilesetResolver.forVisionTasks(WASM_PATH);
+  const { engineUrl, modelBytes } = await cameraFiles.load();
+  const fileset = { ...(await FilesetResolver.forVisionTasks(WASM_PATH)), wasmBinaryPath: engineUrl };
   try {
-    return await FaceLandmarker.createFromOptions(fileset, options('GPU'));
+    return await FaceLandmarker.createFromOptions(fileset, options(modelBytes, 'GPU'));
   } catch {
     // WebGL unavailable (some Android WebViews, headless) — the CPU path is slower but works.
-    return FaceLandmarker.createFromOptions(fileset, options('CPU'));
+    return FaceLandmarker.createFromOptions(fileset, options(modelBytes, 'CPU'));
   }
 }
 
