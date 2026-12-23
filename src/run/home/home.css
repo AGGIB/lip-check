@@ -1,0 +1,247 @@
+.home {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  color: var(--plum);
+  background: var(--paper);
+}
+
+/* The stage is laid out for 390 x 418: the sun talks on the right, the cat jumps on the left */
+.home__stage {
+  position: relative;
+  flex: 1 0 244px;
+}
+
+.home__scene {
+  --ground-drop: 34px;
+  --sun-size: 96px;
+  --sun-top: max(66px, 78px * var(--k) + (100% - 418px * var(--k)) * 0.4);
+  position: absolute;
+  inset: 0;
+  height: 100%;
+}
+
+/* The light that comes from the right passes behind him */
+.home__scene .sun {
+  z-index: 3;
+  left: auto;
+  right: calc(46px * var(--k));
+}
+
+.home__scene .scene__world--actors {
+  z-index: 2;
+}
+
+/* A lower horizon leaves some sky on so small a stage */
+.home__scene .strip--mountains {
+  bottom: 128px;
+}
+
+.home__scene .strip--hills {
+  bottom: 98px;
+}
+
+/* Without the camera the face is painted on */
+.home__scene .sun__disc {
+  background: radial-gradient(circle at 38% 32%, #ffd766, #ffb92e 62%, #ffa51f);
+}
+
+.sun-face__cheeks {
+  fill: #ff8a3c;
+  opacity: 0.45;
+}
+
+.sun-face__eyes {
+  fill: var(--plum);
+}
+
+.sun-face__line {
+  fill: none;
+  stroke: var(--plum);
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+.sun-face__hole {
+  fill: #7d2429;
+  stroke: var(--plum);
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+
+.sun-face__teeth {
+  fill: #fff;
+}
+
+.sun-face__tongue {
+  fill: #f0747c;
+  stroke: var(--plum);
+  stroke-width: 2;
+}
+
+.home__says {
+  position: absolute;
+  z-index: 3;
+  top: max(82px, 98px * var(--k) + (100% - 418px * var(--k)) * 0.4);
+  right: calc(160px * var(--k));
+  margin: 0;
+  padding: 4px 14px 6px;
+  border-radius: 16px;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: calc(27px * var(--k));
+  line-height: 1.2;
+  letter-spacing: -0.04em;
+  color: var(--plum);
+  background: #fff;
+  animation: says-pop 200ms var(--ease-back);
+}
+
+.home__says::after {
+  content: '';
+  position: absolute;
+  top: calc(50% - 7px);
+  right: -9px;
+  border: 7px solid transparent;
+  border-right: 0;
+  border-left: 10px solid #fff;
+}
+
+.home__says[data-tone='good'] {
+  color: #0b8f57;
+}
+
+.home__says[data-tone='bad'] {
+  color: var(--bad);
+}
+
+@keyframes says-pop {
+  from {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+}
+
+.home__bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 4;
+}
+
+.home__sheet {
+  position: relative;
+  z-index: 4;
+  display: grid;
+  gap: var(--space-3);
+  margin-top: -22px;
+  padding: var(--space-5) var(--space-5) max(env(safe-area-inset-bottom), var(--space-4));
+  border-radius: 28px 28px 0 0;
+  background: var(--paper);
+}
+
+.home__title {
+  margin: 0 0 0 -0.03em;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(1.5rem, 7.6vw, 1.9375rem);
+  line-height: 1.06;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+
+.home__lead {
+  margin: 0;
+  font-weight: 550;
+  font-size: 1.0625rem;
+  line-height: 1.35;
+}
+
+.home__play {
+  width: 100%;
+  min-height: 60px;
+  margin-bottom: 5px;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 1.25rem;
+  letter-spacing: -0.03em;
+}
+
+.home__train {
+  justify-self: center;
+  min-height: 40px;
+  margin: calc(var(--space-2) * -1) 0;
+  color: var(--plum);
+}
+
+.home__challenge {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+  font-weight: 650;
+  font-size: var(--text-lead);
+  line-height: 1.25;
+}
+
+.home__rival {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 3rem;
+  line-height: 1;
+  letter-spacing: -0.06em;
+}
+
+.home__facts {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-small);
+  line-height: 1.35;
+  color: var(--plum-2);
+}
+
+.home__lock {
+  flex: none;
+  margin-top: 1px;
+}
+
+@media (min-width: 640px) {
+  .home__title {
+    font-size: 1.9375rem;
+  }
+}
+
+/* A phone held sideways: the game on the left, the button on the right */
+@media (orientation: landscape) and (max-height: 480px) {
+  .home {
+    flex-direction: row;
+    overflow: hidden;
+  }
+
+  .home__stage {
+    flex: 1 1 46%;
+  }
+
+  .home__scene {
+    --ground-drop: 12px;
+  }
+
+  .home__bar {
+    right: 54%;
+  }
+
+  .home__sheet {
+    flex: 1 1 54%;
+    align-content: safe center;
+    margin: 0 0 0 -22px;
+    padding: var(--space-4) max(env(safe-area-inset-right), var(--space-5)) var(--space-4) var(--space-5);
+    border-radius: 28px 0 0 28px;
+    overflow: auto;
+  }
+}

@@ -46,6 +46,11 @@ export function quietSince(): number {
   return quietFrom;
 }
 
+/** The app is about to make a sound until this moment (performance.now() clock). */
+export function soundsUntil(moment: number): void {
+  quietFrom = Math.max(quietFrom, moment + ECHO_MS);
+}
+
 /** Stops whatever the app is saying or playing, so that a recording hears only the learner. */
 export function hush(): void {
   const speaking = 'speechSynthesis' in window && window.speechSynthesis.speaking;

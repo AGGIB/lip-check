@@ -1,12 +1,14 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
-import { fakeCamera } from './fakeCamera';
+import { fakeCamera, onlyRealTaps } from './fakeCamera';
 
 /** The face tracking files are about 7 MB: when they are fetched, and what a learner on a slow network sees meanwhile. */
 
 const ENGINE = '**/vision_wasm_internal.wasm';
 const MODEL = '**/face_landmarker.task';
-const START = { name: 'Проверить акцент' } as const;
-const SEARCHING = 'Ищем лицо. Держи телефон на уровне глаз.';
+const PLAY = { name: 'Играть' } as const;
+const CAMERA = { name: 'Включить камеру' } as const;
+const LOADING = { name: 'Загружаем распознавание губ' } as const;
+const LOOK = 'Смотри в камеру. Солнце это ты';
 
 /** Keeps a file from arriving until `release` is called; counts how often it was asked for. */
 async function hold(page: Page, url: string) {
@@ -27,31 +29,44 @@ async function hold(page: Page, url: string) {
   };
 }
 
+test.beforeEach(({ page }) => page.addInitScript(onlyRealTaps));
+
 test('fetches face tracking while the learner is still on the first screen', async ({ page }) => {
   const files = Promise.all([page.waitForRequest(ENGINE), page.waitForRequest(MODEL)]);
   await page.goto('/');
   await files;
-  await expect(page.getByRole('button', START)).toBeVisible();
+  await expect(page.getByRole('button', PLAY)).toBeVisible();
 });
 
 test('shows how much has loaded, then goes on without asking for the files again', async ({ page }) => {
-  await page.addInitScript(fakeCamera, { delayMs: 0, micBlocked: false });
+  await page.addInitScript(fakeCamera, {});
   const engine = await hold(page, ENGINE);
   const model = await hold(page, MODEL);
   await page.goto('/');
-  await page.getByRole('button', START).click();
-  await page.getByRole('button', { name: 'Включить камеру' }).click();
+  await page.getByRole('button', PLAY).click();
 
-  const progress = page.getByRole('progressbar', { name: 'Загружаем распознавание губ' });
-  await expect(progress).toHaveAttribute('aria-valuenow', '0');
-  await expect(progress).toContainText('0%');
+  const progress = page.getByRole('progressbar', LOADING);
+  await expect(progress).toHaveJSProperty('value', 0);
   await model.release();
-  await expect(progress).toHaveAttribute('aria-valuenow', '46'); // the model is a bit less than half of the traffic
+  await expect(progress).toHaveJSProperty('value', 46); // the model is a bit less than half of the traffic
   await engine.release();
 
-  await expect(page.getByTestId('calibration-status')).toHaveText(SEARCHING, { timeout: 45_000 });
+  await expect(page.getByTestId('cat-says')).toHaveText(LOOK, { timeout: 45_000 });
   await expect(progress).toHaveCount(0);
   expect([engine.asked(), model.asked()]).toEqual([1, 1]);
+});
+
+test('shows how much has loaded in the Spanish test, too', async ({ page }) => {
+  await page.addInitScript(fakeCamera, {});
+  const engine = await hold(page, ENGINE);
+  await page.goto('/#/test/es');
+  await page.getByRole('button', CAMERA).click();
+  const progress = page.getByRole('progressbar', LOADING);
+  await expect(progress).toHaveAttribute('aria-valuenow', '46');
+  await expect(progress).toContainText('46%');
+  await engine.release();
+  await expect(page.getByTestId('calibration-status')).toHaveText('Ищем лицо. Держи телефон на уровне глаз.', { timeout: 45_000 });
+  await expect(progress).toHaveCount(0);
 });
 
 test('waits for the test itself when the learner is saving traffic', async ({ page }) => {
@@ -59,19 +74,18 @@ test('waits for the test itself when the learner is saving traffic', async ({ pa
     Object.defineProperty(navigator, 'connection', { value: { saveData: true } });
   });
   const model = await hold(page, MODEL);
-  await page.addInitScript(fakeCamera, { delayMs: 0, micBlocked: false });
+  await page.addInitScript(fakeCamera, {});
   await page.goto('/');
   await page.waitForLoadState('networkidle');
   expect(model.asked()).toBe(0);
 
-  await page.getByRole('button', START).click();
-  await page.getByRole('button', { name: 'Включить камеру' }).click();
+  await page.getByRole('button', PLAY).click();
   await expect(page.getByRole('progressbar')).toBeVisible();
   await expect.poll(model.asked).toBe(1); // the bar is there a moment before the request
 });
 
 test('tries again when the early download was cut off', async ({ page }) => {
-  await page.addInitScript(fakeCamera, { delayMs: 0, micBlocked: false });
+  await page.addInitScript(fakeCamera, {});
   let dropped = false;
   await page.route(MODEL, (route) => {
     if (dropped) return route.continue();
@@ -80,16 +94,15 @@ test('tries again when the early download was cut off', async ({ page }) => {
   });
   await page.goto('/');
   await expect.poll(() => dropped).toBe(true);
-  await page.getByRole('button', START).click();
-  await page.getByRole('button', { name: 'Включить камеру' }).click();
-  await expect(page.getByTestId('calibration-status')).toHaveText(SEARCHING, { timeout: 45_000 });
+  await page.getByRole('button', PLAY).click();
+  await expect(page.getByTestId('cat-says')).toHaveText(LOOK, { timeout: 45_000 });
 });
 
 const NETWORK_ERROR = 'Проверь интернет';
 const PHONE_ERROR = 'Распознавание лица не запустилось на этом устройстве';
 
 test('says to check the internet when the download breaks, and goes on after a retry', async ({ page }) => {
-  await page.addInitScript(fakeCamera, { delayMs: 0, micBlocked: false });
+  await page.addInitScript(fakeCamera, {});
   let online = false;
   let refused = 0;
   await page.route(MODEL, (route) => {
@@ -100,8 +113,7 @@ test('says to check the internet when the download breaks, and goes on after a r
   const alert = page.getByRole('alert');
   const retry = page.getByRole('button', { name: 'Повторить' });
   await page.goto('/');
-  await page.getByRole('button', START).click();
-  await page.getByRole('button', { name: 'Включить камеру' }).click();
+  await page.getByRole('button', PLAY).click();
   await expect(alert).toHaveText(NETWORK_ERROR);
 
   const before = refused; // the early downloads have been refused too, by now all of them
@@ -111,26 +123,61 @@ test('says to check the internet when the download breaks, and goes on after a r
 
   online = true;
   await retry.click();
-  await expect(page.getByTestId('calibration-status')).toHaveText(SEARCHING, { timeout: 45_000 });
+  await expect(page.getByTestId('cat-says')).toHaveText(LOOK, { timeout: 45_000 });
   await expect(alert).toHaveCount(0);
 });
 
 test('blames the network when it goes away right after the download', async ({ page, context }) => {
-  await page.addInitScript(fakeCamera, { delayMs: 0, micBlocked: false });
+  await page.addInitScript(fakeCamera, {});
   await page.route('**/vision_wasm_internal.js', async (route) => {
     await context.setOffline(true);
     await route.abort('internetdisconnected');
   });
   await page.goto('/#/test/en');
-  await page.getByRole('button', { name: 'Включить камеру' }).click();
+  await page.getByRole('button', CAMERA).click();
   await expect(page.getByRole('alert')).toHaveText(NETWORK_ERROR, { timeout: 45_000 });
 });
 
 test('still blames the phone when the files are here but face tracking does not start', async ({ page }) => {
-  await page.addInitScript(fakeCamera, { delayMs: 0, micBlocked: false });
+  await page.addInitScript(fakeCamera, {});
   await page.route(ENGINE, (route) => route.fulfill({ body: 'not an engine', contentType: 'application/wasm' }));
   await page.goto('/#/test/en');
-  await page.getByRole('button', { name: 'Включить камеру' }).click();
+  await page.getByRole('button', CAMERA).click();
   await expect(page.getByRole('alert')).toContainText(PHONE_ERROR, { timeout: 45_000 });
   await expect(page.getByRole('button', { name: 'Повторить' })).toHaveCount(0);
 });
+
+/** Each half of the ear can fail to arrive. Both ways return the network to the page. */
+const CUT_OFF = {
+  'the listening model': async (page: Page) => {
+    let online = false;
+    await page.route(/voiceModel-/, (route) => (online ? route.continue() : route.abort('internetdisconnected')));
+    return () => void (online = true);
+  },
+  // Playwright does not see what a worklet downloads.
+  'the microphone tap': async (page: Page) => {
+    await page.addInitScript(() => {
+      const { addModule } = AudioWorklet.prototype;
+      AudioWorklet.prototype.addModule = function (...args) {
+        return 'online' in window ? addModule.apply(this, args) : Promise.reject(new DOMException('no network', 'AbortError'));
+      };
+    });
+    return () => page.evaluate(() => void Object.assign(window, { online: true }));
+  },
+};
+
+for (const [what, cutOff] of Object.entries(CUT_OFF)) {
+  test(`says to check the internet when ${what} does not arrive, with a way on and a way out`, async ({ page }) => {
+    await page.addInitScript(fakeCamera, {});
+    const reconnect = await cutOff(page);
+    await page.goto('/#/test/en');
+    await page.getByRole('button', CAMERA).click();
+    await expect(page.getByRole('alert')).toHaveText(NETWORK_ERROR, { timeout: 45_000 });
+    await expect(page.getByRole('button', { name: 'Назад' })).toBeVisible();
+
+    await reconnect();
+    await page.getByRole('button', { name: 'Повторить' }).click();
+    await expect(page.getByRole('alert')).toHaveCount(0, { timeout: 45_000 });
+    await expect(page.getByTestId('cat-says')).toHaveText(LOOK, { timeout: 45_000 });
+  });
+}

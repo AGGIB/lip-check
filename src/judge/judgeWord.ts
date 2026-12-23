@@ -4,6 +4,7 @@ import type { SoftmaxModel } from '../lips/classifier';
 import { readLips, type LipEvidence } from '../lips/lipEvidence';
 import type { Take } from '../lips/onset';
 import { ARTICULATION_CLASSES, type ArticulationClass, type ClassProbabilities } from '../lips/types';
+import type { HeardWord } from '../voice/liveEar';
 import { FRAME_MS, logMel } from '../voice/logMel';
 import { resampleTo16k } from '../voice/resample';
 import { hear, type SoundModel } from '../voice/soundModel';
@@ -73,16 +74,26 @@ export function judgeWord(take: Take, audio: TakeAudio | null, drill: Drill, mod
   const mel = logMel(resampleTo16k(audio.pcm, audio.rate));
   const span = findSpeech(mel);
   if (!span) return unclear(drill, 'noSpeech', null);
+  return judgeHeard(take, { mel, span, startedAt: audio.startedAt }, drill, models.voice, models);
+}
 
+/** The verdict on a word that has been found in the sound already. Works on the beginning of a word, too. */
+export function judgeHeard(
+  take: Take,
+  { mel, span, startedAt }: HeardWord,
+  drill: Drill,
+  voice: SoundModel,
+  models: Pick<JudgeModels, 'lips' | 'tuning'>,
+): TakeResult {
   const rule = SOUND_RULES[drill.sound];
   const atStart = rule.head === 'onset';
-  const moment = audio.startedAt + (atStart ? span.start : span.end) * FRAME_MS;
+  const moment = startedAt + (atStart ? span.start : span.end) * FRAME_MS;
   const { preMs, postMs } = atStart ? ANALYSIS : ENDING_WINDOW;
   const lips = readLips(take, moment - preMs, moment + postMs, models.lips);
   const seen = lips.presence >= ANALYSIS.minFacePresence;
 
   const shapes = seen ? lips.shapes : null;
-  const verdict = decide(drill, hear(mel, span, rule.head, models.voice), shapes, models.tuning);
+  const verdict = decide(drill, hear(mel, span, rule.head, voice), shapes, models.tuning);
   if (verdict.status === 'unclear') return unclear(drill, 'otherWord', lips);
 
   const { errorKind } = verdict;

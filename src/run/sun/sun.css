@@ -1,0 +1,73 @@
+.sun {
+  --size: calc(var(--sun-size, 138px) * var(--k));
+  position: absolute;
+  top: var(--sun-top, calc(80px * var(--k)));
+  left: calc(50% - var(--size) / 2);
+  width: var(--size);
+  height: var(--size);
+  transform: translateY(calc(390px * var(--k)));
+  transition: transform 1.7s cubic-bezier(0.22, 0.8, 0.3, 1);
+}
+
+.sun[data-risen='true'] {
+  transform: none;
+}
+
+.sun::before {
+  content: '';
+  position: absolute;
+  inset: -75%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255, 214, 120, 0.75), rgba(255, 220, 150, 0.35) 45%, transparent);
+}
+
+.sun__rays {
+  position: absolute;
+  inset: -50%;
+  width: 200%;
+  height: 200%;
+}
+
+.sun__disc {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--sun);
+  box-shadow: 0 0 0 calc(7px * var(--k)) var(--sun);
+  transition: box-shadow 160ms var(--ease-out);
+  /* Safari forgets the round corners of a moving video without a layer of its own */
+  isolation: isolate;
+}
+
+.sun[data-tone='good'] .sun__disc {
+  box-shadow: 0 0 0 calc(11px * var(--k)) var(--sun-deep);
+}
+
+.sun[data-tone='bad'] .sun__disc {
+  box-shadow: 0 0 0 calc(7px * var(--k)) var(--bad-poster);
+}
+
+.sun__video {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: none;
+  transform-origin: 0 0;
+}
+
+.sun__lips,
+.sun__face {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* A little morning light on the learner */
+.sun__light {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow: inset 0 0 calc(26px * var(--k)) calc(6px * var(--k)) rgba(255, 178, 46, 0.65);
+}

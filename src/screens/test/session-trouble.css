@@ -1,0 +1,21 @@
+/* Both flows show it, each on a surface of its own */
+.trouble {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-4);
+  padding-bottom: var(--space-6);
+}
+
+.trouble__text {
+  max-width: 17ch;
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.75rem;
+  line-height: 1.12;
+  letter-spacing: -0.035em;
+}
+
+.trouble__retry {
+  width: 100%;
+}

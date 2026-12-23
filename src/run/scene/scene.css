@@ -1,0 +1,280 @@
+/* One --k times 390 px is the width of the stage. Everything below is written in the pixels of a 390 px wide phone. */
+.scene {
+  --k: 1;
+  --tilt: 0deg;
+  --ground-drop: 0px;
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  color: var(--plum);
+  background: #ffe9d2;
+  isolation: isolate;
+}
+
+.scene__camera,
+.scene__sky {
+  position: absolute;
+  inset: 0;
+}
+
+.scene__sky {
+  background: linear-gradient(#fff6de 0%, #ffe9c4 26%, #ffd4b0 50%, #f9bfbf 68%);
+}
+
+.scene__sky::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#b9b3ea 0%, #d6b9e6 34%, #f7c0cc 62%);
+  transition: opacity 1.6s var(--ease-out);
+  opacity: 0;
+}
+
+.scene[data-light='dawn'] .scene__sky::after {
+  opacity: 1;
+}
+
+/* The painted world is waiting for the light, too */
+.scene__world::after {
+  content: '';
+  position: absolute;
+  inset: 0 -300px -60px 0;
+  background: linear-gradient(rgba(126, 104, 196, 0) 8%, rgba(110, 88, 190, 0.34) 60%, rgba(84, 66, 160, 0.4));
+  transition: opacity 1.6s var(--ease-out);
+  opacity: 0;
+}
+
+.scene[data-light='dawn'] .scene__world:not(.scene__world--actors)::after {
+  opacity: 1;
+}
+
+.scene__world {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 390px;
+  height: 330px;
+  transform: scale(var(--k)) translateY(var(--ground-drop));
+  transform-origin: 0 100%;
+  pointer-events: none;
+}
+
+/* Two periods of 760 px side by side: moving by one of them brings the same picture back */
+.strip {
+  position: absolute;
+  left: 0;
+  width: 1520px;
+  background-repeat: repeat-x;
+  background-size: 760px 100%;
+  will-change: transform;
+}
+
+.strip--clouds {
+  top: 0;
+  height: 240px;
+  background-image: url('/run/clouds.webp');
+  scale: var(--k);
+  transform-origin: 0 0;
+}
+
+.strip--mountains {
+  bottom: 182px;
+  height: 210px;
+  background-image: url('/run/mountains.webp');
+}
+
+.strip--hills {
+  bottom: 124px;
+  height: 170px;
+  background-image: url('/run/hills.webp');
+}
+
+.strip--meadow {
+  bottom: 96px;
+  height: 86px;
+  background-image: url('/run/meadow.webp');
+}
+
+.strip--road {
+  bottom: -34px;
+  height: 150px;
+  background-image: url('/run/road.webp');
+}
+
+/* The obstacle: its middle is the origin, its feet stand on the road */
+.obstacle {
+  position: absolute;
+  bottom: 74px;
+  left: 117px;
+  width: 0;
+  height: 0;
+  will-change: transform;
+  transform: translateX(440px);
+}
+
+.obstacle__body {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+
+.obstacle__body::before {
+  content: '';
+  position: absolute;
+  bottom: -5px;
+  left: -70px;
+  width: 140px;
+  height: 14px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(120, 50, 30, 0.4), rgba(120, 50, 30, 0.18) 60%, transparent);
+}
+
+.obstacle__body img {
+  position: absolute;
+  display: block;
+  max-width: none;
+}
+
+.obstacle__sign {
+  position: absolute;
+  left: 0;
+  padding: 3px 10px 4px;
+  border-radius: 9px;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 15px;
+  line-height: 1.15;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  color: #fff;
+  background: var(--plum);
+  transform: translateX(-50%) rotate(-3deg);
+}
+
+/* The light the mascot reaches for on the pictures of Oki */
+.obstacle__light {
+  position: absolute;
+  bottom: 178px;
+  left: -23px;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, #fff7c9 30%, #ffe39a 62%, #ffbd86 92%, #ffb17e);
+  box-shadow: 0 0 22px 8px rgba(255, 214, 120, 0.75);
+}
+
+.obstacle__light i {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 15px;
+  font-style: normal;
+  color: #b4530d;
+}
+
+.obstacle__sign::after {
+  content: '';
+  position: absolute;
+  bottom: -5px;
+  left: calc(50% - 5px);
+  width: 10px;
+  height: 10px;
+  background: inherit;
+  transform: rotate(45deg);
+}
+
+.scene__cloud {
+  position: absolute;
+  bottom: 44px;
+  left: 34px;
+  width: 210px;
+  height: 210px;
+  max-width: none;
+  opacity: 0;
+  transition: opacity 180ms linear;
+}
+
+.scene[data-cloud='on'] .scene__cloud {
+  opacity: 1;
+  transition-duration: 1ms;
+}
+
+/* Small pieces. The origin is between the cat's feet */
+.scene__bits {
+  position: absolute;
+  bottom: 74px;
+  left: 117px;
+}
+
+.bit {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  margin: -7px;
+  will-change: transform;
+}
+
+.bit--puff {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff3e3;
+}
+
+.bit--star {
+  width: 18px;
+  height: 18px;
+  background: var(--sun);
+  clip-path: polygon(50% 0, 63% 36%, 100% 38%, 71% 60%, 81% 97%, 50% 75%, 19% 97%, 29% 60%, 0 38%, 37% 36%);
+}
+
+.bit--drop {
+  border-radius: 0 60% 60% 60%;
+  background: #4fb7ee;
+}
+
+.bit--goo {
+  width: 16px;
+  height: 16px;
+  border-radius: 60% 40% 55% 45%;
+  background: #a5d136;
+}
+
+.bit--juice {
+  border-radius: 50%;
+  background: #f2394b;
+}
+
+.bit--grape {
+  border-radius: 50%;
+  background: #7d4fd1;
+}
+
+.bit--button {
+  border: 4px solid #ffc53a;
+  border-radius: 50%;
+}
+
+.bit--sand {
+  width: 10px;
+  height: 10px;
+  border-radius: 40%;
+  background: #e2a45c;
+}
+
+.bit--scrap {
+  height: 8px;
+  border-radius: 2px;
+  background: #97a5bf;
+}
+
+/* Loops cannot be shortened to 1 ms like other motion: they would flicker. */
+@media (prefers-reduced-motion: reduce) {
+  .scene *,
+  .scene *::before,
+  .scene *::after {
+    animation: none !important;
+  }
+}

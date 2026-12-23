@@ -9,6 +9,26 @@ function sinc(x: number): number {
   return x === 0 ? 1 : Math.sin(Math.PI * x) / (Math.PI * x);
 }
 
+interface Kernel {
+  /** First input sample the kernel touches. */
+  readonly from: number;
+  /** Weights of the samples from there on; they sum to 1. */
+  readonly weights: Float32Array;
+}
+
+/** The low-pass filter around a position in the input, for sound that arrives piece by piece (see liveMel.ts). */
+export function kernelAt(center: number, ratio: number): Kernel {
+  const scale = Math.min(1, 1 / ratio) * CUTOFF;
+  const reach = HALF_WIDTH * Math.max(1, ratio);
+  const from = Math.ceil(center - reach);
+  const raw = Array.from({ length: Math.floor(center + reach) - from + 1 }, (_, i) => {
+    const d = from + i - center;
+    return sinc(d * scale) * (0.5 + 0.5 * Math.cos((Math.PI * d) / reach));
+  });
+  const total = raw.reduce((a, v) => a + v, 0);
+  return { from, weights: Float32Array.from(raw, (v) => v / total) };
+}
+
 /**
  * Windowed-sinc resampling to 16 kHz. Written out (instead of an OfflineAudioContext) so the training script and the
  * phone turn a recording into exactly the same numbers.

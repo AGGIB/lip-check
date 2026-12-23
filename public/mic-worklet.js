@@ -1,8 +1,8 @@
-// Hands microphone samples to the page in ~43 ms blocks. Runs on the audio thread; nothing leaves the device.
+// Hands microphone samples to the page in ~21 ms blocks: the game answers while the word is being said. Runs on the audio thread; nothing leaves the device.
 class MicTap extends AudioWorkletProcessor {
   constructor() {
     super();
-    this.block = new Float32Array(2048);
+    this.block = new Float32Array(1024);
     this.used = 0;
   }
 

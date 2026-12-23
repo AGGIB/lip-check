@@ -18,6 +18,7 @@ export function useCalibration(
   tracker: LipTracker | null,
   video: HTMLVideoElement | null,
   onCalibrated: (baseline: Baseline) => void,
+  pauseMs = READY_PAUSE_MS,
 ): CalibrationView {
   const [view, setView] = useState<CalibrationView>({ hint: 'searching', step: 0 });
   const onCalibratedRef = useLatest(onCalibrated);
@@ -34,13 +35,13 @@ export function useCalibration(
       const hint = state.hint;
       setView((v) => (v.hint === hint && v.step === step ? v : { hint, step }));
       const baseline = state.baseline;
-      if (baseline) timer = window.setTimeout(() => onCalibratedRef.current(baseline), READY_PAUSE_MS);
+      if (baseline) timer = window.setTimeout(() => onCalibratedRef.current(baseline), pauseMs);
     });
     return () => {
       unsubscribe();
       window.clearTimeout(timer);
     };
-  }, [tracker, video, onCalibratedRef]);
+  }, [tracker, video, onCalibratedRef, pauseMs]);
 
   return view;
 }

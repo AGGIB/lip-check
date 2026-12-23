@@ -21,12 +21,17 @@ export const SPEECH = {
 } as const;
 
 /** Loudness per row: the mean of the loudest quarter of bands, so a narrow hiss counts as much as a vowel. */
-function rowLevels(mel: MelSpectrogram): readonly number[] {
+export function rowLevels(mel: MelSpectrogram): readonly number[] {
   const top = MEL.bands / 4;
   return Array.from({ length: mel.frames }, (_, f) => {
     const row = mel.data.slice(f * MEL.bands, (f + 1) * MEL.bands).sort();
     return row.subarray(MEL.bands - top).reduce((a, v) => a + v, 0) / top;
   });
+}
+
+/** How loud the room is: most of a recording is not the word. */
+export function roomLevel(levels: readonly number[]): number {
+  return percentile(levels, SPEECH.floorPercentile);
 }
 
 function percentile(values: readonly number[], p: number): number {
@@ -45,9 +50,13 @@ function runs(active: readonly boolean[]): readonly SpeechSpan[] {
 
 /** The spoken word in a recording, or null when nobody spoke. The strongest long-enough stretch of sound wins. */
 export function findSpeech(mel: MelSpectrogram): SpeechSpan | null {
-  if (mel.frames < SPEECH.minFrames) return null;
   const levels = rowLevels(mel);
-  const floor = percentile(levels, SPEECH.floorPercentile);
+  return findSpeechIn(levels, roomLevel(levels));
+}
+
+/** The same for rows whose loudness is known already, in a room whose loudness is known. */
+export function findSpeechIn(levels: readonly number[], floor: number): SpeechSpan | null {
+  if (levels.length < SPEECH.minFrames) return null;
   const smooth = levels.map((v, i) => Math.min(v, Math.max(levels[i - 1] ?? v, levels[i + 1] ?? v)));
   const peak = Math.max(...smooth);
   if (peak < SPEECH.minPeakDb || peak - floor < SPEECH.minPeakAboveFloorDb) return null;

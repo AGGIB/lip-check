@@ -5,6 +5,11 @@ import { PcmRing } from './pcmRing';
 /** Longer than the longest take plus its pre-roll. */
 const KEEP_MS = 5000;
 const SPECTRUM_BANDS = 24;
+/** Even a quiet room sends blocks all the time. */
+const SILENT_AFTER_MS = 1000;
+
+/** Gets every block of sound with the moment it ended (performance.now() clock). */
+export type SoundListener = (block: Float32Array, endsAt: number) => void;
 
 /**
  * The microphone: loudness (to see when a word starts and ends), a live spectrum (for the picture around the lips) and
@@ -13,7 +18,10 @@ const SPECTRUM_BANDS = 24;
 export class AudioLevelMeter {
   private readonly buffer: Float32Array<ArrayBuffer>;
   private readonly bins: Uint8Array<ArrayBuffer>;
+  private readonly listeners = new Set<SoundListener>();
   private ring: PcmRing | null = null;
+  private heardAt = 0;
+  private failed = false;
 
   private constructor(
     private readonly context: AudioContext,
@@ -52,11 +60,17 @@ export class AudioLevelMeter {
       if (this.context.state === 'closed') return;
       const node = new AudioWorkletNode(this.context, 'mic-tap', { numberOfInputs: 1, numberOfOutputs: 0 });
       const ring = new PcmRing(this.context.sampleRate, KEEP_MS);
-      node.port.onmessage = (event: MessageEvent<Float32Array>) => ring.push(event.data, performance.now());
+      node.port.onmessage = ({ data }: MessageEvent<Float32Array>) => {
+        this.heardAt = performance.now();
+        ring.push(data, this.heardAt);
+        this.listeners.forEach((listener) => listener(data, ring.endsAt));
+      };
       this.source.connect(node);
       this.ring = ring;
     } catch (error: unknown) {
-      if (this.context.state !== 'closed') reportError('microphone tap', error);
+      if (this.context.state === 'closed') return;
+      this.failed = true;
+      reportError('microphone tap', error);
     }
   }
 
@@ -68,6 +82,26 @@ export class AudioLevelMeter {
     } catch (error: unknown) {
       reportError('waking the microphone', error);
     }
+  }
+
+  /** Sound is arriving. False when the browser waits for a tap, or the phone has taken the microphone away. */
+  get awake(): boolean {
+    return performance.now() - this.heardAt < SILENT_AFTER_MS;
+  }
+
+  /** The part that hands over the sound did not load: nothing will ever arrive. */
+  get broken(): boolean {
+    return this.failed;
+  }
+
+  get rate(): number {
+    return this.context.sampleRate;
+  }
+
+  /** The sound itself, as it comes in. Returns the way to stop. */
+  onSound(listener: SoundListener): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
   }
 
   level(): number {

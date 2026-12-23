@@ -29,6 +29,13 @@
   --good-ink: #07734a; /* green text on paper (AA) */
   --bad-ink: #b0144a; /* red text on tints (AA) */
 
+  /* The run: ink and light of an early morning */
+  --plum: #33193b;
+  --plum-2: #6d5276;
+  --sun: #ffb92e;
+  --sun-deep: #ff9d1c;
+  --road: #ffd2ab;
+
   /* Type */
   --font-display: 'Unbounded Variable', 'Arial Black', sans-serif;
   --font-ui: 'Onest Variable', 'Segoe UI', sans-serif;

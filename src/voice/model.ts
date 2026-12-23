@@ -1,12 +1,15 @@
 import { reportError } from '../app/reportError';
 import { validateSoundModel, type SoundModel } from './soundModel';
+import modelUrl from './voiceModel.json?url';
 
 let loading: Promise<SoundModel | null> | null = null;
 
 async function load(): Promise<SoundModel | null> {
   try {
-    const { default: raw } = await import('./voiceModel.json');
-    return validateSoundModel(raw);
+    // Not `import()`: browsers may remember that a module did not arrive, and a second try would then fail without asking.
+    const response = await fetch(modelUrl);
+    if (!response.ok) throw new Error(`the server answered ${response.status}`);
+    return validateSoundModel(await response.json());
   } catch (error: unknown) {
     reportError('loading the sound model', error);
     loading = null; // a dropped connection must not cost the whole visit its ears

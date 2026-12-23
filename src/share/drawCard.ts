@@ -1,9 +1,10 @@
 import { drawLipPrint, lipPrintLines } from '../render/lipPrint';
 import { placeMouth } from '../render/lipShapes';
 import type { CardContent, CardWord } from './cardContent';
+import type { Picture } from './picture';
 
 export const CARD = { width: 1080, height: 1350 } as const;
-export const CARD_FONTS = ['800 100px "Unbounded Variable"', '600 40px "Onest Variable"', '700 40px "Onest Variable"'] as const;
+const CARD_FONTS = ['800 100px "Unbounded Variable"', '600 40px "Onest Variable"', '700 40px "Onest Variable"'] as const;
 
 const DISPLAY = '"Unbounded Variable", "Arial Black", sans-serif';
 const UI = '"Onest Variable", "Segoe UI", sans-serif';
@@ -152,16 +153,9 @@ export function drawCard(ctx: CanvasRenderingContext2D, card: CardContent, revea
   ctx.restore();
 }
 
-/** Renders the finished card to a PNG, on the device. */
-export async function renderCard(card: CardContent): Promise<File> {
-  await Promise.all(CARD_FONTS.map((f) => document.fonts.load(f)));
-  const canvas = document.createElement('canvas');
-  canvas.width = CARD.width;
-  canvas.height = CARD.height;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('2D canvas is not available');
-  drawCard(ctx, card);
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
-  if (!blob) throw new Error('the card could not be saved as an image');
-  return new File([blob], `lip-check-${card.score}.png`, { type: 'image/png' });
-}
+export const lipCard = (card: CardContent): Picture => ({
+  ...CARD,
+  fileName: `lip-check-${card.score}.png`,
+  load: async () => void (await Promise.allSettled(CARD_FONTS.map((f) => document.fonts.load(f)))),
+  draw: (ctx, reveal) => drawCard(ctx, card, reveal),
+});

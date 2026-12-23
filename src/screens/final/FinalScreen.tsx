@@ -8,6 +8,7 @@ import type { StringKey } from '../../i18n/strings';
 import type { TakeResult } from '../../lips/analyzeTake';
 import { accentScore } from '../../lips/scoring';
 import { cardPrint, cardWords, type CardContent } from '../../share/cardContent';
+import { lipCard } from '../../share/drawCard';
 import { challengeUrl, sanitizeName, type Challenge } from '../../share/challenge';
 import type { RecordedTake } from '../../tracking/takeRecorder';
 import { describeVerdict, personaFor, soundScores, soundToTrain, weakestSound } from '../test/verdict';
@@ -67,6 +68,7 @@ export function FinalScreen({ course, drills, results, takes, challenge, onResta
     }),
     [course, drills, results, takes, weakIndex, summary.score, persona.name, persona.quote, t],
   );
+  const picture = useMemo(() => lipCard(card), [card]);
   const clip = useMemo(
     () => buildClipContent(drills, results, takes, card, { title: t('clip.title'), cta: t('clip.cta'), store: t('clip.store') }, (label) => t(label.key, label.vars)),
     [drills, results, takes, card, t],
@@ -107,7 +109,7 @@ export function FinalScreen({ course, drills, results, takes, challenge, onResta
           {t(vsKey(summary.score, challenge.score), { name: challenge.name || t('intro.friend'), me: summary.score, them: challenge.score })}
         </p>
       ) : null}
-      <ShareCard card={card} shareText={`${shareText} ${link}`} label={label} />
+      <ShareCard picture={picture} shareText={`${shareText} ${link}`} label={label} />
       {train ? (
         <section className="fix">
           <button type="button" className="btn btn--primary" onClick={() => onPractice(train)}>

@@ -5,6 +5,8 @@ import { IntroScreen } from '../screens/IntroScreen';
 import type { Challenge } from '../share/challenge';
 import { SOUND_SPEC, type Course, type Sound } from '../drills/drills';
 import { useProgress } from '../progress/useProgress';
+import { RunHome } from '../run/home/RunHome';
+import { RUN_WORDS } from '../run/runWords';
 import { cameraFiles } from '../tracking/cameraFiles';
 import { cameraSupport } from '../tracking/cameraSupport';
 import { gpuWarmUp } from '../tracking/gpuWarmUp';
@@ -17,13 +19,15 @@ import { useCourse } from './useCourse';
 // The camera test (MediaPipe, ~2/3 of the JS) loads on demand; the intro starts fetching it right away.
 const loadTestFlow = () => import('../screens/test/TestFlow');
 const TestFlow = lazy(() => loadTestFlow().then((m) => ({ default: m.TestFlow })));
+const loadRunFlow = () => import('../run/RunFlow');
+const RunFlow = lazy(() => loadRunFlow().then((m) => ({ default: m.RunFlow })));
 
 const savesTraffic = (): boolean => (navigator as { connection?: { saveData?: boolean } }).connection?.saveData === true;
 
 /** Fetches the camera test, lightest part first, so that it is ready by the time the learner has read the intro. */
-async function warmUp(): Promise<void> {
+async function warmUp(course: Course): Promise<void> {
   try {
-    await loadTestFlow();
+    await (RUN_WORDS[course] ? loadRunFlow() : loadTestFlow());
     if (savesTraffic() || cameraSupport()) return;
     await loadVoiceModel();
     await gpuWarmUp.start(await cameraFiles.load());
@@ -92,13 +96,18 @@ export function App() {
   }, [navigate]);
 
   useEffect(() => {
-    if (route.name !== 'funnel') void warmUp(); // downloads each part once, however often the learner comes back
-  }, [route.name]);
+    if (route.name !== 'funnel') void warmUp(course); // downloads each part once, however often the learner comes back
+  }, [route.name, course]);
 
+  const Home = RUN_WORDS[course] ? RunHome : IntroScreen;
   return (
     <main className="device" data-course={course}>
       <ErrorBoundary key={route.name}>
-        {route.name === 'test' || route.name === 'practice' ? (
+        {route.name === 'test' && RUN_WORDS[course] ? (
+          <Suspense fallback={<div className="stage" aria-busy="true" />}>
+            <RunFlow course={course} challenge={invited?.course === course ? invited : null} onScores={record} onPractice={practice} onExit={goHome} />
+          </Suspense>
+        ) : route.name === 'test' || route.name === 'practice' ? (
           <Suspense fallback={<div className="stage" aria-busy="true" />}>
             <TestFlow
               key={routeToHash(route)}
@@ -114,7 +123,7 @@ export function App() {
         ) : route.name === 'funnel' ? (
           <FunnelScreen onBack={goHome} />
         ) : (
-          <IntroScreen course={course} progress={progress} challenge={invited} onCourse={setCourse} onStart={start} onPractice={practice} />
+          <Home course={course} progress={progress} challenge={invited} onCourse={setCourse} onStart={start} onPractice={practice} />
         )}
       </ErrorBoundary>
     </main>

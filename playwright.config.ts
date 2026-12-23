@@ -24,7 +24,8 @@ export default defineConfig({
   webServer: {
     command: `npx vite build --logLevel warn && npx vite preview --port ${PORT} --strictPort`,
     url: `http://localhost:${PORT}`,
-    reuseExistingServer: false,
+    // E2E_REUSE=1: a build is being served on this port already, so that parts of the suite can run side by side.
+    reuseExistingServer: process.env.E2E_REUSE === '1',
     timeout: 120_000,
   },
   projects: [
@@ -32,7 +33,7 @@ export default defineConfig({
     { name: 'static', testMatch: ['app.spec.ts', 'loading.spec.ts', 'phone.spec.ts'], use: phone },
     {
       name: 'grid-face',
-      testMatch: 'flow.spec.ts',
+      testMatch: ['run.spec.ts', 'flow.spec.ts'],
       dependencies: ['fixtures'],
       // Up to four takes per word, each with its own recording and analysis.
       timeout: 300_000,

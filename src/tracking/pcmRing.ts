@@ -12,6 +12,11 @@ export class PcmRing {
     private readonly capacityMs: number,
   ) {}
 
+  /** Page time of the newest sample. */
+  get endsAt(): number {
+    return this.end;
+  }
+
   push(block: Float32Array, arrivedAt: number): void {
     const expected = this.end + (block.length * 1000) / this.rate;
     // Messages can only be late, never early. A gap of half a second means the microphone was paused.

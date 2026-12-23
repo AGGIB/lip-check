@@ -1,0 +1,350 @@
+/* The cat's box is 720 x 660 units. His feet stand 20 units above its lower edge, their middle is at 350. */
+.cat {
+  --u: 0.25px;
+  position: absolute;
+  bottom: 67px;
+  left: 30px;
+  width: calc(720 * var(--u));
+  height: calc(660 * var(--u));
+}
+
+.cat__lift,
+.cat__spin,
+.cat__squash,
+.cat__crouch,
+.cat__puppet,
+.cat__trunk,
+.cat__sitting,
+.cat__lying {
+  position: absolute;
+  inset: 0;
+}
+
+.cat__lift,
+.cat__spin,
+.cat__squash {
+  will-change: transform;
+}
+
+.cat__spin {
+  transform-origin: 54% 52%;
+}
+
+.cat__squash,
+.cat__crouch,
+.cat__puppet,
+.cat__sitting {
+  transform-origin: 48% 97%;
+}
+
+.cat__lying {
+  transform-origin: 50% 100%;
+}
+
+.cat__crouch {
+  transition: transform 160ms var(--ease-back);
+}
+
+.cat__part {
+  position: absolute;
+  display: block;
+  max-width: none;
+}
+
+.cat__face {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+}
+
+.cat__over {
+  overflow: visible;
+}
+
+.cat__shadow {
+  position: absolute;
+  bottom: -2px;
+  left: 24px;
+  width: 116px;
+  height: 14px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(120, 50, 30, 0.42), rgba(120, 50, 30, 0.2) 60%, transparent);
+}
+
+/* Which picture is on */
+.cat__sitting,
+.cat__lying,
+.scene[data-pose='dizzy'] .cat__puppet,
+.scene[data-pose='sleep'] .cat__puppet {
+  display: none;
+}
+
+.scene[data-pose='dizzy'] .cat__sitting,
+.scene[data-pose='sleep'] .cat__lying {
+  display: block;
+}
+
+/* Limbs. Without a pose they are where the artist put them: he flies. */
+.cat__trunk {
+  transition: transform 150ms var(--ease-out);
+}
+
+.cat__trunk > .cat__part {
+  transition: transform 150ms var(--ease-out);
+}
+
+/* The head follows the tilt of the learner's */
+.cat__head {
+  transform: rotate(var(--tilt));
+  transition: transform 90ms linear;
+}
+
+.scene[data-pose='run'] .cat__trunk {
+  transform: rotate(-24deg);
+}
+
+.scene[data-pose='run'] .cat__puppet {
+  animation: cat-bob 0.17s ease-in-out infinite alternate;
+}
+
+.scene[data-pose='run'] .cat__leg-back {
+  animation: cat-leg-back 0.17s ease-in-out infinite alternate;
+}
+
+.scene[data-pose='run'] .cat__leg-front {
+  animation: cat-leg-front 0.17s ease-in-out infinite alternate;
+}
+
+.scene[data-pose='run'] .cat__arm-back {
+  animation: cat-arm-back 0.17s ease-in-out infinite alternate;
+}
+
+.scene[data-pose='run'] .cat__arm-front {
+  animation: cat-arm-front 0.17s ease-in-out infinite alternate;
+}
+
+.scene[data-pose='run'] .cat__tail {
+  animation: cat-tail 0.34s ease-in-out infinite alternate;
+}
+
+/* In the air he holds his breath, only the tail steers */
+.scene[data-pose='air'] .cat__tail {
+  animation: cat-tail 0.5s ease-in-out infinite alternate;
+}
+
+.scene[data-pose='idle'] .cat__trunk {
+  transform: rotate(-38deg);
+}
+
+.scene[data-pose='idle'] .cat__leg-back {
+  transform: rotate(22deg);
+}
+
+.scene[data-pose='idle'] .cat__leg-front {
+  transform: rotate(-12deg);
+}
+
+.scene[data-pose='idle'] .cat__arm-back {
+  transform: rotate(-46deg);
+}
+
+.scene[data-pose='idle'] .cat__arm-front {
+  transform: rotate(74deg);
+}
+
+.scene[data-pose='idle'] .cat__puppet {
+  animation: cat-breathe 1.3s ease-in-out infinite alternate;
+}
+
+.scene[data-pose='idle'] .cat__tail {
+  animation: cat-tail 1.1s ease-in-out infinite alternate;
+}
+
+.scene[data-pose='sleep'] .cat__lying {
+  animation: cat-breathe 2.2s ease-in-out infinite alternate;
+}
+
+.scene[data-pose='dizzy'] .cat__sitting {
+  animation: cat-sway 0.7s ease-in-out infinite alternate;
+}
+
+.scene[data-charged='true'][data-pose='run'] .cat__crouch,
+.scene[data-charged='true'][data-pose='idle'] .cat__crouch {
+  transform: scale(1.09, 0.84);
+}
+
+/* Faces */
+.cat__face--blank,
+.cat__face--brave,
+.cat__face--scared,
+.cat__eyes,
+.cat__mouth--laugh {
+  display: none;
+}
+
+.scene[data-mood='wide'] .cat__face--brave,
+.scene[data-mood='hurt'] .cat__face--scared,
+.scene[data-mood='happy'] .cat__face--blank,
+.scene[data-mood='happy'] .cat__eyes--happy,
+.scene[data-mood='happy'] .cat__mouth--laugh,
+.scene[data-blink='true'][data-mood='open'] .cat__face--blank,
+.scene[data-blink='true'][data-mood='open'] .cat__eyes--shut {
+  display: block;
+}
+
+.scene[data-mood='wide'] .cat__face--happy,
+.scene[data-mood='hurt'] .cat__face--happy,
+.scene[data-mood='happy'] .cat__face--happy,
+.scene[data-blink='true'][data-mood='open'] .cat__face--happy,
+.scene[data-mood='happy'] .cat__mouth--live,
+.scene[data-mood='hurt'] .cat__mouth--live {
+  display: none;
+}
+
+.cat__eyes,
+.cat__lip,
+.cat__cavity {
+  fill: none;
+  stroke: #3d1206;
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.cat__eyes {
+  stroke-width: 8;
+}
+
+.cat__cavity {
+  fill: #7d2429;
+}
+
+.cat__tongue {
+  fill: #e0696f;
+}
+
+/* From the tip of the nose, which every picture has somewhere else */
+.cat__mouth {
+  transform: translate(225px, 294px) rotate(3deg);
+}
+
+.scene[data-mood='wide'] .cat__mouth {
+  transform: translate(269px, 268px) rotate(-3deg);
+}
+
+/* Stars around a dizzy head */
+.cat__stars {
+  position: absolute;
+  top: 30px;
+  left: 80px;
+  display: none;
+}
+
+.scene[data-pose='dizzy'] .cat__stars {
+  display: block;
+}
+
+.cat__stars i {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  margin: -8px;
+  background: var(--sun);
+  clip-path: polygon(50% 0, 63% 36%, 100% 38%, 71% 60%, 81% 97%, 50% 75%, 19% 97%, 29% 60%, 0 38%, 37% 36%);
+  animation: cat-orbit 1.1s linear infinite;
+}
+
+.cat__stars i:nth-child(2) {
+  animation-delay: -0.37s;
+}
+
+.cat__stars i:nth-child(3) {
+  animation-delay: -0.74s;
+}
+
+@keyframes cat-bob {
+  from {
+    transform: translateY(1px) rotate(-1.6deg);
+  }
+  to {
+    transform: translateY(-6px) rotate(1.6deg);
+  }
+}
+
+@keyframes cat-leg-back {
+  from {
+    transform: rotate(30deg);
+  }
+  to {
+    transform: rotate(-40deg);
+  }
+}
+
+@keyframes cat-leg-front {
+  from {
+    transform: rotate(-38deg);
+  }
+  to {
+    transform: rotate(32deg);
+  }
+}
+
+@keyframes cat-arm-back {
+  from {
+    transform: rotate(-34deg);
+  }
+  to {
+    transform: rotate(16deg);
+  }
+}
+
+@keyframes cat-arm-front {
+  from {
+    transform: rotate(38deg);
+  }
+  to {
+    transform: rotate(-12deg);
+  }
+}
+
+@keyframes cat-tail {
+  from {
+    transform: rotate(-12deg);
+  }
+  to {
+    transform: rotate(12deg);
+  }
+}
+
+@keyframes cat-breathe {
+  from {
+    transform: scale(1, 1);
+  }
+  to {
+    transform: scale(1.012, 0.972);
+  }
+}
+
+@keyframes cat-sway {
+  from {
+    transform: rotate(-3deg);
+  }
+  to {
+    transform: rotate(3deg);
+  }
+}
+
+@keyframes cat-orbit {
+  from {
+    transform: rotate(0deg) translateX(44px) rotate(0deg) scale(1);
+  }
+  50% {
+    transform: rotate(180deg) translateX(44px) rotate(-180deg) scale(0.6);
+  }
+  to {
+    transform: rotate(360deg) translateX(44px) rotate(-360deg) scale(1);
+  }
+}

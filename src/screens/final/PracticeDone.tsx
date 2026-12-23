@@ -7,6 +7,7 @@ import { useI18n } from '../../i18n/I18n';
 import type { TakeResult } from '../../lips/analyzeTake';
 import { CLEAN_SCORE, nextSound, type Progress } from '../../progress/progress';
 import { cardPrint, cardWords, type CardContent } from '../../share/cardContent';
+import { lipCard } from '../../share/drawCard';
 import type { RecordedTake } from '../../tracking/takeRecorder';
 import { soundScores } from '../test/verdict';
 import { OkiCta } from './OkiCta';
@@ -55,6 +56,8 @@ export function PracticeDone({ sound, before, drills, results, takes, progress, 
     [course, after, before, text.title, drills, results, takes, label, t],
   );
 
+  const picture = useMemo(() => lipCard(card), [card]);
+
   if (after === null) {
     return (
       <div className="final final--empty">
@@ -84,7 +87,7 @@ export function PracticeDone({ sound, before, drills, results, takes, progress, 
     <div className="final">
       <TopBar />
       <h1 className="visually-hidden">{alt}</h1>
-      <ShareCard card={card} shareText={`${alt} ${window.location.origin}${window.location.pathname}`} label={alt} />
+      <ShareCard picture={picture} shareText={`${alt} ${window.location.origin}${window.location.pathname}`} label={alt} />
       <section className="fix">
         <p className="fix__body">{t(text.body, { sound: label })}</p>
         {clean ? null : again(true)}

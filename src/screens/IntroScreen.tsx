@@ -1,9 +1,10 @@
 import { CoursePicker } from '../components/CoursePicker';
 import { LockIcon } from '../components/icons';
+import { SoundShelf } from '../components/SoundShelf';
 import { TopBar } from '../components/TopBar';
 import { SOUND_LABEL, SOUNDS, type Course, type Sound } from '../drills/drills';
 import { useI18n } from '../i18n/I18n';
-import { dayOf, nextSound, streak, type Progress } from '../progress/progress';
+import { nextSound, type Progress } from '../progress/progress';
 import { LivingLips } from '../render/LivingLips';
 import { POSTER_SPEECH } from '../render/speaking';
 import type { Challenge } from '../share/challenge';
@@ -19,39 +20,6 @@ interface IntroScreenProps {
 }
 
 const POSTER = { size: 0.5, centerY: 0.46, ripples: 24, insideLines: 7, gap: 0.09, lineWidth: 2.2 } as const;
-
-/** A returning learner's sounds: tap one to train it. */
-function SoundShelf({ course, progress, onPractice }: Pick<IntroScreenProps, 'course' | 'progress' | 'onPractice'>) {
-  const { t } = useI18n();
-  const days = streak(progress.days, dayOf(new Date()));
-  return (
-    <section className="shelf" aria-labelledby="shelf-title">
-      <h2 id="shelf-title" className="shelf__title">
-        {t('home.title')}
-        {days > 1 ? <span className="shelf__streak">{t('home.streak', { n: days })}</span> : null}
-      </h2>
-      <ul className="shelf__sounds">
-        {SOUNDS[course].map((sound) => {
-          const best = progress.sounds[sound]?.best;
-          const label = SOUND_LABEL[sound];
-          return (
-            <li key={sound}>
-              <button
-                type="button"
-                className="shelf__sound"
-                aria-label={best === undefined ? t('home.soundNew', { sound: label }) : t('home.sound', { sound: label, score: best })}
-                onClick={() => onPractice(sound)}
-              >
-                <span className="shelf__letter">{label}</span>
-                <span className="shelf__score">{best ?? '?'}</span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
-  );
-}
 
 /** The poster: a mouth saying the word that gives the accent away, its voice running off the edges of the screen. */
 export function IntroScreen({ course, progress, challenge, onCourse, onStart, onPractice }: IntroScreenProps) {
