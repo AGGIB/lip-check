@@ -79,11 +79,14 @@ def _hide_strips(x: mx.array) -> mx.array:
 
 
 @partial(mx.compile, inputs=mx.random.state, outputs=mx.random.state)
-def augment(steps, peak, other_steps, other_peak, keep_from, keep_to, lead, edge_from, edge_to):
+def augment(steps, peak, other_steps, other_peak, keep_from, keep_to, lead, edge_from, edge_to, heard_to, room_goes_on):
     """`steps`: half-dB bytes, FRAMES + 2 * SPARE rows. `other_*`: somebody else's word for every clip.
 
     Rows outside [keep_from, keep_to) are replaced by the other word. The result is a word that does not exist, so the
     network has to listen to the sound itself instead of recognising the word ("vell" is a V, though nobody says it).
+
+    From row `heard_to` on there is no word yet: the app answers while the learner is still speaking, and the rest of the
+    recording does not exist. Where `room_goes_on`, the word has stopped but the room is still heard.
     """
     n = len(steps)
     rows = mx.arange(FRAMES)[None].astype(mx.float32)
@@ -94,8 +97,10 @@ def augment(steps, peak, other_steps, other_peak, keep_from, keep_to, lead, edge
     misplaced = mx.random.uniform(edge_from, edge_to, (n, 1))
     db = _resample(_to_db(steps), SPARE + lead + misplaced + (rows - lead) * speed, 1)
     kept = (rows >= keep_from[:, None]) & (rows < keep_to[:, None])
-    db = mx.where(kept[:, :, None], db, voices + peak[:, None, None])
+    there = (rows < heard_to[:, None])[:, :, None]
+    db = mx.where(there, mx.where(kept[:, :, None], db, voices + peak[:, None, None]), FLOOR_DB)
     # Longer and shorter throats: the bands slide, the high ones a little more.
     db = _resample(db, bands + mx.random.normal((n, 1)) * 0.4 + mx.random.normal((n, 1)) * 0.02 * (bands - BANDS / 2), 2)
     power = _noise(_microphone(_echo(_power(db))), peak, voices)
-    return _hide_strips(to_units(10 * mx.log10(power + 1e-9), peak + mx.random.normal((n,)) * 2))
+    x = _hide_strips(to_units(10 * mx.log10(power + 1e-9), peak + mx.random.normal((n,)) * 2))
+    return mx.where(there | room_goes_on[:, None, None], x, LOWEST)

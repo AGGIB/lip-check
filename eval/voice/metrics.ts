@@ -71,3 +71,18 @@ export function summary(results: readonly Result[]): string {
     `Among definite verdicts only: ${format(average('balanced') / average('coverage'))}% correct, ${format(average('exact') / average('coverage'))}% exact`,
   ].join('\n');
 }
+
+/** What was answered to each kind of word, for exams that do not have every kind: Russian has no W and no TH. */
+export function verdictTable(results: readonly Result[]): string {
+  const line = (cells: readonly string[]): string => [cells[0]!.padEnd(14), ...cells.slice(1).map((c) => c.padStart(8))].join('');
+  const rows = (Object.keys(SOUND_RULES) as Sound[]).flatMap((sound) =>
+    (['ok', ...mistakesOf(SOUND_RULES[sound]), 'OTHER'] as const).flatMap((expected) => {
+      const own = results.filter((r) => r.sound === sound && r.expected === expected).map((r) => r.decision);
+      if (own.length === 0) return [];
+      const share = (match: (d: Decision) => boolean): string => (100 * own.filter(match).length / own.length).toFixed(1);
+      const almost = (d: Decision): boolean => d.errorKind === 'notEnough';
+      return [line([`${sound} ${expected}`, String(own.length), share(clean), share(almost), share(named), share((d) => named(d) && d.errorKind === expected), share((d) => d.status === 'unclear')])];
+    }),
+  );
+  return [line(['said', 'n', 'clean', 'almost', 'mistake', 'exact', 'unclear']), ...rows].join('\n');
+}

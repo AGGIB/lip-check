@@ -33,14 +33,49 @@ export function layerOf(byOutput: Float32Array, bias: Float32Array): Layer {
   return { w, b: bias };
 }
 
-/** Adds what the inputs contribute to every output. More than half of the inputs are zero after a ReLU and cost nothing. */
-function addWeighted(out: Float32Array, at: number, x: Float32Array, { w, b }: Layer): void {
-  for (let o = 0; o < b.length; o += 1) out[at + o]! += b[o]!;
+/**
+ * Adds what the inputs contribute to every output. More than half of the inputs are zero after a ReLU and cost nothing.
+ * The rest are taken eight at a time: the outputs are then read and written once per eight inputs instead of once per
+ * input, which halves the time of a verdict. Plain constants on purpose: with destructuring Safari takes three times
+ * as long.
+ * @param lit room for the positions of the inputs that are not zero, as long as `x`
+ */
+function addWeighted(out: Float32Array, at: number, x: Float32Array, { w, b }: Layer, lit: Int32Array): void {
+  const n = b.length;
+  for (let o = 0; o < n; o += 1) out[at + o]! += b[o]!;
+  let count = 0;
   for (let i = 0; i < x.length; i += 1) {
-    const v = x[i]!;
-    if (v === 0) continue;
-    const row = i * b.length;
-    for (let o = 0; o < b.length; o += 1) out[at + o]! += v * w[row + o]!;
+    if (x[i] === 0) continue;
+    lit[count] = i;
+    count += 1;
+  }
+  let k = 0;
+  for (; k + 8 <= count; k += 8) {
+    const v0 = x[lit[k]!]!;
+    const v1 = x[lit[k + 1]!]!;
+    const v2 = x[lit[k + 2]!]!;
+    const v3 = x[lit[k + 3]!]!;
+    const v4 = x[lit[k + 4]!]!;
+    const v5 = x[lit[k + 5]!]!;
+    const v6 = x[lit[k + 6]!]!;
+    const v7 = x[lit[k + 7]!]!;
+    const w0 = lit[k]! * n;
+    const w1 = lit[k + 1]! * n;
+    const w2 = lit[k + 2]! * n;
+    const w3 = lit[k + 3]! * n;
+    const w4 = lit[k + 4]! * n;
+    const w5 = lit[k + 5]! * n;
+    const w6 = lit[k + 6]! * n;
+    const w7 = lit[k + 7]! * n;
+    for (let o = 0; o < n; o += 1) {
+      out[at + o]! +=
+        v0 * w[w0 + o]! + v1 * w[w1 + o]! + v2 * w[w2 + o]! + v3 * w[w3 + o]! +
+        v4 * w[w4 + o]! + v5 * w[w5 + o]! + v6 * w[w6 + o]! + v7 * w[w7 + o]!;
+    }
+  }
+  for (; k < count; k += 1) {
+    const i = lit[k]!;
+    for (let o = 0; o < n; o += 1) out[at + o]! += x[i]! * w[i * n + o]!;
   }
 }
 
@@ -53,6 +88,7 @@ function conv(x: Float32Array, rows: number, cols: number, stride: 1 | 2, layer:
   const out = new Float32Array((rows / stride) * (cols / stride) * outputs);
   if (skip) out.set(skip);
   const patch = new Float32Array(9 * inputs);
+  const lit = new Int32Array(patch.length);
   let at = 0;
   for (let r = 0; r < rows; r += stride) {
     for (let c = 0; c < cols; c += stride) {
@@ -62,7 +98,7 @@ function conv(x: Float32Array, rows: number, cols: number, stride: 1 | 2, layer:
       for (let y = Math.max(r - 1, 0); y < Math.min(r + 2, rows); y += 1) {
         patch.set(x.subarray((y * cols + left) * inputs, (y * cols + right) * inputs), ((y - r + 1) * 3 + left - c + 1) * inputs);
       }
-      addWeighted(out, at, patch, layer);
+      addWeighted(out, at, patch, layer, lit);
       at += outputs;
     }
   }
@@ -71,7 +107,7 @@ function conv(x: Float32Array, rows: number, cols: number, stride: 1 | 2, layer:
 
 function dense(x: Float32Array, layer: Layer): Float32Array {
   const out = new Float32Array(layer.b.length);
-  addWeighted(out, 0, x, layer);
+  addWeighted(out, 0, x, layer, new Int32Array(x.length));
   return out;
 }
 

@@ -1,6 +1,7 @@
 """The spectrograms written by fetchWords.ts, with the sound each clip starts or ends with and who said it.
 
-Usage:  python clips.py DATA_DIR     writes DATA_DIR/word_groups.json, the words of each exam
+Usage:  python clips.py DATA_DIR     writes the words of each exam: DATA_DIR/word_groups.json, and accent_groups.json for the
+                                     Russian words nobody said in training
 """
 import glob
 import json
@@ -21,6 +22,13 @@ CLASSES = {
 }
 #: Position of the label in a pick file entry.
 FIELD = {"onset": 4, "ending": 5}
+#: folder -> language of its files -> the pick file that lists its clips. `mel` holds the first exam.
+SOURCES = {
+    "mel": {"en": "en_pick", "es": "es_pick"},
+    "mel-train": {"en": "en_more", "es": "es_more"},
+    # The learners' own language, and two English archives that were missed at first: "tree", "van", "vase" are in them.
+    "mel-accent": {"en": "en_more", "ru": "ru_accent"},
+}
 #: Exam words filed under the wrong sound in words.json. Left there so the exam stays the same; training must not learn them.
 MISFILED = {"written": None, "hour": "VOW", "thus": None}
 PEAK_PERCENTILE = 0.95
@@ -29,12 +37,14 @@ FAMILY_LETTERS = 4
 #: Decides which families are held out. Chosen by counting: both parts get enough of the rare sounds (TH, V, Spanish J).
 FAMILY_SALT = 193
 WORDS_FOR = {"training": 0, "choose": 1, "test": 2}
+ACCENT_WORDS = frozenset(("три",))
 
 
 def words_for(word: str, taught: frozenset[str]) -> int:
     """A fifth of the word families is never trained on: half of them to choose the settings, half for the last exam.
 
-    `taught` are the beginnings of the drill words and of the first exam's words, which are always trained on.
+    `taught` are the beginnings of the drill words and of the first exam's words, which are always trained on. So is "три",
+    the mistake everybody makes in "three".
     """
     family = word[:FAMILY_LETTERS]
     part = zlib.crc32(f"{FAMILY_SALT}{family}".encode()) % 10
@@ -45,7 +55,7 @@ def taught_families(drill_words: frozenset[str]) -> frozenset[str]:
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "words.json"), encoding="utf8") as f:
         lists = json.load(f)
     exam = {w for heads in lists.values() for sounds in heads.values() for words in sounds.values() for w in words.split()}
-    return frozenset(w[:FAMILY_LETTERS] for w in exam | drill_words)
+    return frozenset(w[:FAMILY_LETTERS] for w in exam | drill_words | ACCENT_WORDS)
 
 
 class Spectrograms:
@@ -101,9 +111,12 @@ def _label(entry: list, head: str, lang: str) -> str | None:
 def load(data_dir: str, head: str) -> Clips:
     taught = taught_families(DRILL_WORDS)
     files, kept, rows, peaks = [], [], [], []
-    for folder, suffix in (("mel", "pick"), ("mel-train", "more")):
-        picks = {lang: json.load(open(f"{data_dir}/{lang}_{suffix}.json")) for lang in ("en", "es")}
-        for path in sorted(glob.glob(f"{data_dir}/{folder}/*.u8")):
+    for folder, lists in SOURCES.items():
+        picks = {lang: json.load(open(f"{data_dir}/{name}.json", encoding="utf8")) for lang, name in lists.items()}
+        paths = sorted(glob.glob(f"{data_dir}/{folder}/*.u8"))
+        if not paths:
+            raise FileNotFoundError(f"No clips in {data_dir}/{folder}. Fetch them first, see eval/README.md.")
+        for path in paths:
             base, lang = path[:-3], os.path.basename(path)[:2]
             keys, spans = json.load(open(f"{base}.json")), json.load(open(f"{base}.spans.json"))
             mel = np.memmap(path, np.uint8, "r", shape=(len(keys), CLIP_ROWS, BANDS))
@@ -124,14 +137,23 @@ def load(data_dir: str, head: str) -> Clips:
     return Clips(Spectrograms(files, kept), label, word, lang, bucket, held, start, end, np.concatenate(peaks))
 
 
+def held_words(words: set[str]) -> dict[str, list[str]]:
+    taught = taught_families(DRILL_WORDS)
+    return {part: sorted(w for w in words if words_for(w, taught) == WORDS_FOR[part]) for part in ("choose", "test")}
+
+
+def _words_in(path: str) -> set[str]:
+    return {entry[0] for entry in json.load(open(path, encoding="utf8")).values()}
+
+
 def word_groups(data_dir: str) -> dict[str, list[str]]:
     """The words of the later exams, for evaluate.ts and calibrate.ts."""
-    taught = taught_families(DRILL_WORDS)
-    words = {entry[0] for lang in ("en", "es") for entry in json.load(open(f"{data_dir}/{lang}_more.json")).values()}
-    held = {part: sorted(w for w in words if words_for(w, taught) == WORDS_FOR[part]) for part in ("choose", "test")}
-    return {"drills": sorted(words & DRILL_WORDS), **held}
+    words = _words_in(f"{data_dir}/en_more.json") | _words_in(f"{data_dir}/es_more.json")
+    return {"drills": sorted(words & DRILL_WORDS), **held_words(words)}
 
 
 if __name__ == "__main__":
-    with open(f"{sys.argv[1]}/word_groups.json", "w", encoding="utf8") as f:
-        json.dump(word_groups(sys.argv[1]), f, ensure_ascii=False)
+    data = sys.argv[1]
+    for name, groups in (("word_groups", word_groups(data)), ("accent_groups", held_words(_words_in(f"{data}/ru_accent.json")))):
+        with open(f"{data}/{name}.json", "w", encoding="utf8") as f:
+            json.dump(groups, f, ensure_ascii=False)

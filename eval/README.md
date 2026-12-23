@@ -14,9 +14,10 @@ the lips decide alone.
 | Used for | Source |
 |---|---|
 | Training, choosing settings, first exam | [Multilingual Spoken Words Corpus](https://mlcommons.org/datasets/multilingual-spoken-words/) (MLCommons, CC BY 4.0, cut from Common Voice): one-second clips of single words by volunteers with their own microphones. About 700 frequent English and Spanish words, up to 110 people per word |
-| Training, and two more parts of the first exam | 370,000 more clips of the same corpus: 17,700 words by 41,900 people, labelled by spelling rules (`voice/sounds.py`). Includes the drill words and the real words they turn into |
+| Training, and two more parts of the first exam | 370,000 more clips of the same corpus: 17,700 words by 41,900 people, labelled by spelling rules (`voice/sounds.py`). Includes the drill words and the real words they turn into. Another 13,000 clips come from two archives that were missed at first: *tree*, *van*, *vase* |
+| Training, and the accent exam | 50,000 Russian clips of the same corpus: 6,300 words by 880 people that start with the sounds a Russian speaker puts in place of TH and W (*три*, *зри*, *вест*), and some others. Russian has no W and no TH, so these words only show what is said instead |
 | Second exam | Every practice word and every mistake it can turn into ("vell", "sink", "jola"), said by the voices built into macOS |
-| Third exam, ear and lips together | [GRID](https://zenodo.org/records/3625687) (CC BY 4.0), where the same person is heard and seen |
+| Third exam, ear and lips together, not repeated for the present model | [GRID](https://zenodo.org/records/3625687) (CC BY 4.0), where the same person is heard and seen |
 
 Speakers are split by a hash of their id: 80 % train, 10 % choose the settings, 10 % are heard once for the report.
 
@@ -24,6 +25,10 @@ The words of the first exam are also trained on, said by other people, so a netw
 instead of the sound. A learner says things that are not words ("vell", "tink"). That is why a fifth of the other word
 families (words with the same first four letters) is never trained on: half of them to choose with, half for the last
 exam. The first exam therefore has three parts: its own words, the drill words, and words nobody said in training.
+
+The accent exam asks the same with Russian words: is *вест* at the W sign heard as V, and *синк* at the TH sign as S? It
+also gives every answer three times, 300 and 400 ms after the start of the word and after all of it, because the game
+answers while the word is still being said.
 
 The app uses the model trained on the 80 %, the same one the exams describe. A model trained on everybody was tried and
 rejected, see [`voice/report.md`](voice/report.md).
@@ -34,7 +39,7 @@ Sound is never written to disk: the clips are streamed and only spectrograms are
 
 | Step | Code |
 |---|---|
-| Choose words and people | `voice/words.json`, `voice/pick_words.py`; for the larger part `voice/pick_more.py` |
+| Choose words and people | `voice/words.json`, `voice/pick_words.py`; for the larger part `voice/pick_more.py`; Russian words `voice/pick_accent.py` |
 | Stream the clips, keep spectrograms | `voice/fetchWords.ts` (`src/voice/logMel.ts`) |
 | Find the word in each clip | `voice/spans.ts` (`src/voice/speechSpan.ts`) |
 | Set aside the words of the exams | `voice/clips.py` |
@@ -42,15 +47,16 @@ Sound is never written to disk: the clips are streamed and only spectrograms are
 | Pack the weights for the app (int8) | `voice/export.py`, run by `src/voice/network.ts` |
 | Turn the network's answers into verdicts | `voice/calibrate.ts` |
 | First exam: unheard volunteers | `voice/evaluate.ts` |
+| Accent exam: Russian sounds, and answers before the word is over | `voice/accent.ts` |
 | Second exam: single words with real mistakes | `voice/isolated.ts` |
 | Third exam: ear and lips on the same people | `grid/fetch_grid_audio.py`, `voice/together.ts` |
 
-All three exams run the app's own `hear` and `decide`, not a copy of them.
+All exams run the app's own `hear` and `decide`, not a copy of them.
 
 ### Reproduce
 
 Needs Node 22+, ffmpeg and python3. Training needs `pip install mlx numpy` and an Apple Silicon Mac; it is free and
-local. The download streams about 18 GB of archives and keeps about 1.3 GB.
+local. The download streams about 21 GB of archives and keeps about 1.5 GB.
 
 ```sh
 D=eval/data/voice
@@ -64,17 +70,32 @@ mkdir -p $D/mel-train; python3 eval/voice/pick_more.py $D
 for s in 9 11 17 25 27 45 57 60 62 63 68 69 71 72 73 74 76 78 81 83 84 85; do node scripts/run-ts.mjs eval/voice/fetchWords.ts $D/en_more.json en $D/mel-train train/$s; done
 for s in 0 1 6 7 8 10 15; do node scripts/run-ts.mjs eval/voice/fetchWords.ts $D/es_more.json es $D/mel-train train/$s; done
 node scripts/run-ts.mjs eval/voice/spans.ts $D/mel-train
+
+# Russian words, and the two English archives with "tree", "van" and "vase": 2.8 GB streamed, 200 MB kept
+mkdir -p $D/mel-accent; python3 eval/voice/pick_accent.py $D
+node scripts/run-ts.mjs eval/voice/fetchWords.ts $D/en_more.json en $D/mel-accent train/75 train/77
+node scripts/run-ts.mjs eval/voice/fetchWords.ts $D/ru_accent.json ru $D/mel-accent dev/0 test/0 train/0 train/1 train/4 train/5
+node scripts/run-ts.mjs eval/voice/spans.ts $D/mel-accent
 python eval/voice/clips.py $D
 
-# the model, and its exams
-python eval/voice/train.py $D onset $D/out && python eval/voice/train.py $D ending $D/out
-(cd eval/voice && python export.py ../data/voice/out ../../src/voice/voiceModel.json)
+# the model goes on from the one before; its weights are averaged with the new ones, half and half
+git show 32c2092:src/voice/voiceModel.json > $D/before.json
+python eval/voice/train.py $D onset $D/out --start $D/before.json
+(cd eval/voice && python export.py ../data/voice/out ../../src/voice/voiceModel.json ../data/voice/before.json 0.5)
 node scripts/run-ts.mjs eval/voice/calibrate.ts $D src/voice/voiceModel.json src/judge/calibration.json
+
+# its exams
 node scripts/run-ts.mjs eval/voice/evaluate.ts $D src/voice/voiceModel.json test
+node scripts/run-ts.mjs eval/voice/accent.ts $D src/voice/voiceModel.json test
 node scripts/run-ts.mjs eval/voice/isolated.ts $D/say src/voice/voiceModel.json      # macOS only
 python3 -I eval/grid/fetch_grid_audio.py eval/data/grid $D/grid s1 s2 s9 s10
 node scripts/run-ts.mjs eval/voice/together.ts $D/grid src/voice/voiceModel.json
 ```
+
+Keep `$D/out` empty before training: `export.py` takes every head it finds there. The model before came from 20,000 steps
+without `--start`, as described in that commit; the ending head is still its own. The present weights were trained in two
+rounds while this recipe was being found, see [`voice/report.md`](voice/report.md#how-it-was-trained): expect a similar
+model from one round, not the same.
 
 ### How the verdict is chosen
 

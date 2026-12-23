@@ -39,10 +39,29 @@ function quantise(pcm: Float32Array): Uint8Array {
   return out;
 }
 
-/** Yields [file name, bytes] for wanted entries of a tar stream. */
-async function* tarEntries(stream: AsyncIterable<Buffer>, wanted: (name: string) => boolean): AsyncGenerator<[string, Buffer]> {
+const PAX_HEADER = 'x'.charCodeAt(0);
+
+/** The name in a PAX header, or null. A record is "<its length in bytes> path=<name>\n". */
+function paxPath(records: Buffer): string | null {
+  for (let at = 0; at < records.length; ) {
+    const space = records.indexOf(' ', at);
+    const length = space < 0 ? NaN : Number(records.toString('ascii', at, space));
+    if (!Number.isInteger(length) || length <= space - at) return null;
+    const record = records.toString('utf8', space + 1, at + length - 1);
+    if (record.startsWith('path=')) return record.slice('path='.length);
+    at += length;
+  }
+  return null;
+}
+
+/**
+ * Yields [file name, bytes] for wanted entries of a tar stream. The Russian archives write names outside ASCII only in a
+ * PAX header before the file; the file's own header has a question mark for every letter.
+ */
+export async function* tarEntries(stream: AsyncIterable<Buffer>, wanted: (name: string) => boolean): AsyncGenerator<[string, Buffer]> {
   let pending: Buffer = Buffer.alloc(0);
   let skip = 0;
+  let fullName: string | null = null;
   for await (const chunk of stream) {
     pending = pending.length === 0 ? chunk : Buffer.concat([pending, chunk]);
     for (;;) {
@@ -53,17 +72,25 @@ async function* tarEntries(stream: AsyncIterable<Buffer>, wanted: (name: string)
         if (skip > 0) break;
       }
       if (pending.length < 512) break;
-      const name = pending.toString('utf8', 0, 100).replace(/\0.*$/s, '');
       const size = parseInt(pending.toString('ascii', 124, 136).replace(/\0.*$/s, '').trim() || '0', 8);
       const padded = Math.ceil(size / 512) * 512;
+      if (pending[156] === PAX_HEADER) {
+        if (pending.length < 512 + padded) break;
+        fullName = paxPath(pending.subarray(512, 512 + size));
+        pending = pending.subarray(512 + padded);
+        continue;
+      }
+      const name = fullName ?? pending.toString('utf8', 0, 100).replace(/\0.*$/s, '');
       if (!name || !wanted(name)) {
         pending = pending.subarray(512);
         skip = padded;
+        fullName = null;
         continue;
       }
       if (pending.length < 512 + padded) break;
       yield [name, Buffer.from(pending.subarray(512, 512 + size))];
       pending = pending.subarray(512 + padded);
+      fullName = null;
     }
   }
 }

@@ -1,9 +1,10 @@
 import { crc32 } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import type { Decision } from '../../src/judge/decide';
+import { SOUND_RULES, type Decision } from '../../src/judge/decide';
 import { fitCalibration } from './calibrate';
 import { wavData } from './isolated';
-import { expectedOf, measurable, measure, type Result } from './metrics';
+import type { Heard } from './evaluate';
+import { expectedOf, measurable, measure, verdictTable, type Result } from './metrics';
 
 const ok: Decision = { status: 'ok', score: 95, sureness: 0.95 };
 const almost: Decision = { status: 'mistake', errorKind: 'notEnough', score: 50, sureness: 0.5 };
@@ -45,7 +46,26 @@ describe('voice benchmark', () => {
 
   it('refuses to fit on the test speakers', () => {
     const speaker = Array.from({ length: 100 }, (_, i) => String(i)).find((s) => crc32(s) % 10 === 9)!;
-    expect(() => fitCalibration([{ speaker, sound: 'W', said: 'W', heard: { W: 1 } }])).toThrow(/choose/);
+    expect(() => fitCalibration([{ speaker, word: 'well', lang: 'en', sound: 'W', said: 'W', heard: { W: 1 } }])).toThrow(/choose/);
+  });
+
+  it('shows what was answered to each kind of word, also when some kinds are missing', () => {
+    const rows = verdictTable([{ sound: 'V', expected: 'vAsB', decision: wrong }, { sound: 'V', expected: 'vAsB', decision: ok }]).split('\n');
+    expect(rows).toHaveLength(2);
+    expect(rows[1]!.split(/\s+/)).toEqual(['V', 'vAsB', '2', '50.0', '0.0', '50.0', '50.0', '0.0']);
+  });
+
+  it('lets a few native words count as much as many Russian ones when it learns what a mistake sounds like', () => {
+    const speaker = Array.from({ length: 100 }, (_, i) => String(i)).find((s) => crc32(s) % 10 === 8)!;
+    const say = (sound: Heard['sound'], said: string, lang: Heard['lang'], heard: Heard['heard'], n: number): Heard[] =>
+      Array.from({ length: n }, () => ({ speaker, word: said, lang, sound, said, heard }));
+    const others = (Object.keys(SOUND_RULES) as Heard['sound'][]).filter((s) => s !== 'W').flatMap((s) =>
+      [SOUND_RULES[s].target, ...Object.values(SOUND_RULES[s].mistakes), 'OTHER'].flatMap((said) => say(s, said, 'en', { [said]: 1 }, 1)));
+    const right = [...say('W', 'W', 'en', { W: 1 }, 4), ...say('W', 'OTHER', 'en', { OTHER: 1 }, 4)];
+    // Native V is heard as V, the Russian one as something between F and V.
+    const native = say('W', 'V', 'en', { V: 1 }, 2);
+    const fit = (russian: number) => fitCalibration([...others, ...right, ...native, ...say('W', 'V', 'ru', { F: 0.5, V: 0.5 }, russian)]).W;
+    expect(fit(200)).toEqual(fit(2));
   });
 
   it('catches a header-only recording and ignores metadata beyond the sample data', () => {

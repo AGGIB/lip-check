@@ -26,6 +26,17 @@ ES_STARTS = (
     (r"f", "F"), (r"t", "T"), (r"p(?!s|h)|[mnlrdy]|qu|g[aoulráóú]|c[aoulrháóú]", "OTHER"),
 )
 
+#: Russian, the learners' own language. It has no W and no TH, so its words only show what is said instead of them.
+#: Soft consonants count as their hard twins, a learner brings both ("тин" for thin, "вест" for west). З is an S here: it is
+#: what "зри" for three sounds like, and there is no Z class.
+RU_STARTS = (
+    # Not said as written: "счет" hushes, "все" and "второй" start with [f]. "У" is close to a learner's W.
+    (r"т[счшщ]|[сз][жшчщ]|в[кпстфхцчшщ]|у", None),
+    (r"т", "T"), (r"[сз]", "S"), (r"ф", "F"), (r"в", "V"), (r"б", "B"), (r"х", "HX"), (r"[аоэ]", "VOW"),
+    # Ч, ц and щ are left out: they are too close to the noisy T of "tree".
+    (r"[пкгдлмнржш]", "OTHER"),
+)
+
 
 def _first(rules, word: str) -> str | None:
     return next((sound for pattern, sound in rules if re.match(pattern, word)), None)
@@ -49,3 +60,7 @@ def spanish_end(word: str) -> str | None:
     if not _spanish(word) or re.search(r"sh|th|ph|ee|oo|tt|pp|ff", word):
         return None
     return _first(((r".*[oó]$", "O"), (r".*[aá]$", "A"), (r".*[eé]$", "E"), (r".*[nsldrzíiuúy]$", "OTHER")), word)
+
+
+def russian_start(word: str) -> str | None:
+    return _first(RU_STARTS, word) if re.fullmatch(r"[а-яё]{2,}", word) else None

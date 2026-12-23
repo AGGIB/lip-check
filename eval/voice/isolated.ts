@@ -1,17 +1,18 @@
 /**
  * A second exam on words said one at a time, the way learners say them in the app: every drill word and every mistake it
  * can turn into ("vell", "sink", "jola"), spoken by the voices built into macOS. None of them is in the training data.
- * Usage: node scripts/run-ts.mjs eval/voice/isolated.ts WAV_DIR MODEL.json
+ * Usage: node scripts/run-ts.mjs eval/voice/isolated.ts WAV_DIR MODEL.json [CALIBRATION.json]
  *        (missing recordings are made first with `say`; macOS only)
  */
 import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { promisify } from 'node:util';
 import { PRACTICE, type Drill, type MistakeKind, type Sound } from '../../src/drills/drills';
-import { decide, DEFAULT_TUNING, mistakesOf, SOUND_RULES, type Decision, type Tuning } from '../../src/judge/decide';
+import { decide, mistakesOf, SOUND_RULES, type Decision, type Tuning } from '../../src/judge/decide';
 import { logMel } from '../../src/voice/logMel';
 import { hear, validateSoundModel, type SoundModel, type SoundProbabilities } from '../../src/voice/soundModel';
 import { findSpeech } from '../../src/voice/speechSpan';
+import { soFar, tuningWith } from './evaluate';
 import { summary } from './metrics';
 
 const run = promisify(execFile);
@@ -87,17 +88,20 @@ function readWav(path: string): Float32Array {
 export interface HeardClip {
   readonly drill: Drill;
   readonly mistake: MistakeKind | null;
+  readonly text: string;
   readonly heard: SoundProbabilities;
 }
 
-export async function listenIsolated(dir: string, model: SoundModel): Promise<readonly HeardClip[]> {
+/** @param afterMs answer this long after the start of the word instead of after the whole word */
+export async function listenIsolated(dir: string, model: SoundModel, afterMs?: number): Promise<readonly HeardClip[]> {
   const all = clips();
   await speakMissing(dir, all);
   return all.map((c) => {
-    const mel = logMel(readWav(fileOf(dir, c)));
-    const span = findSpeech(mel);
-    const heard = span ? hear(mel, span, SOUND_RULES[c.drill.sound].head, model) : {};
-    return { drill: c.drill, mistake: c.mistake, heard };
+    const whole = logMel(readWav(fileOf(dir, c)));
+    const word = findSpeech(whole);
+    const { head } = SOUND_RULES[c.drill.sound];
+    const { mel, span } = word && head === 'onset' && afterMs !== undefined ? soFar(whole, word, afterMs) : { mel: whole, span: word };
+    return { drill: c.drill, mistake: c.mistake, text: c.text, heard: span ? hear(mel, span, head, model) : {} };
   });
 }
 
@@ -116,12 +120,27 @@ export function table(all: readonly HeardClip[], tuning: Tuning): string {
   return ['sound  said      n   clean almost mistake (right kind) another-word', ...rows].join('\n');
 }
 
-export async function main([dir, modelPath]: string[]): Promise<void> {
-  if (!dir || !modelPath) throw new Error('usage: WAV_DIR MODEL.json');
+/** Verdicts per English word and what it was turned into: "three" said right, "tree", "free". */
+export function wordTable(all: readonly HeardClip[], tuning: Tuning): string {
+  const spoken = [...new Set(all.filter((c) => c.drill.course === 'en').map((c) => `${c.drill.word} ${c.text}`))];
+  return spoken.map((key) => {
+    const own = all.filter((c) => `${c.drill.word} ${c.text}` === key).map((c) => decide(c.drill, c.heard, null, tuning));
+    const share = (match: (d: Decision) => boolean): string => pct(own.filter(match).length, own.length);
+    return `${key.padEnd(14)} clean ${share((d) => d.status === 'ok')}  almost ${share((d) => d.errorKind === 'notEnough')}  mistake ${share((d) => d.status === 'mistake' && d.errorKind !== 'notEnough')}  unclear ${share((d) => d.status === 'unclear')}`;
+  }).join('\n');
+}
+
+export async function main([dir, modelPath, calibrationPath]: string[]): Promise<void> {
+  if (!dir || !modelPath) throw new Error('usage: WAV_DIR MODEL.json [CALIBRATION.json]');
   const model = validateSoundModel(JSON.parse(readFileSync(modelPath, 'utf8')));
-  const all = await listenIsolated(dir, model);
-  console.log(summary(all.map(({ drill, mistake, heard }) => ({
-    sound: drill.sound, expected: mistake ?? 'ok', decision: decide(drill, heard, null),
-  }))));
-  console.log(table(all, DEFAULT_TUNING));
+  const tuning = tuningWith(calibrationPath);
+  for (const afterMs of [undefined, 400, 300]) {
+    const all = await listenIsolated(dir, model, afterMs);
+    console.log(afterMs ? `\nAnswered ${afterMs} ms after the start of the word` : 'Whole word');
+    console.log(summary(all.map(({ drill, mistake, heard }) => ({
+      sound: drill.sound, expected: mistake ?? 'ok', decision: decide(drill, heard, null, tuning),
+    }))));
+    if (afterMs === undefined) console.log(table(all, tuning));
+    console.log(wordTable(all, tuning));
+  }
 }
