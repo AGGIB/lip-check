@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { glideOver } from '../app/glide';
 import { reportError } from '../app/reportError';
 import { AudioLevelMeter } from './audioLevel';
 import { CameraDownloadError } from './cameraFiles';
@@ -29,7 +30,12 @@ interface Running {
 
 const isNetworkFailure = (error: unknown): boolean => error instanceof CameraDownloadError || !navigator.onLine;
 
-/** Wires a camera stream to the face landmarker: plays the video, loads the model, runs the tracker. */
+function detach(video: HTMLVideoElement): void {
+  video.pause();
+  video.srcObject = null;
+}
+
+/** Wires a camera stream to the face engine: plays the video, waits for the engine, runs the tracker. */
 export function useLipSession(stream: MediaStream | null): LipSession {
   const [video, attachVideo] = useState<HTMLVideoElement | null>(null);
   const [running, setRunning] = useState<Running | null>(null);
@@ -74,8 +80,8 @@ export function useLipSession(stream: MediaStream | null): LipSession {
       cancelled = true;
       tracker?.stop();
       meter?.close();
-      video.pause();
-      video.srcObject = null;
+      if (video.isConnected) detach(video);
+      else void glideOver().then(() => detach(video)); // gone with its screen, whose last picture is still on show
       setRunning(null);
       setStatus('idle');
     };

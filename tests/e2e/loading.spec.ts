@@ -38,6 +38,41 @@ test('fetches face tracking while the learner is still on the first screen', asy
   await expect(page.getByRole('button', PLAY)).toBeVisible();
 });
 
+// The walls of the page (the CSP in its <meta>) do not reach into a worker loaded from the network, and MediaPipe in
+// there reports how it was used to Google. The worker needs walls of its own: see vercel.json.
+test('lets nothing out of the worker that looks at the face', async ({ page }) => {
+  await page.goto('/');
+  await expect.poll(() => page.workers().length, { timeout: 45_000 }).toBeGreaterThan(0);
+  const outside = await page.workers()[0]!.evaluate(
+    () =>
+      new Promise<string>((resolve) => {
+        globalThis.addEventListener('securitypolicyviolation', () => resolve('stopped'), { once: true });
+        const tried = (): void => void setTimeout(() => resolve('tried'), 500);
+        fetch('https://outside.invalid/', { method: 'POST' }).then(tried, tried);
+      }),
+  );
+  expect(outside).toBe('stopped');
+});
+
+test('leaves the first screen where it is while the dawn is still on its way', async ({ page }) => {
+  await page.addInitScript(fakeCamera, {});
+  await hold(page, '**/cat/sleeping.webp');
+  const code = page.waitForResponse(/\/assets\/RunFlow-[\w-]+\.js$/);
+  await page.goto('/');
+  await code;
+  await expect(page.getByRole('button', PLAY)).toBeVisible();
+  await page.evaluate(() => {
+    const start = document.startViewTransition.bind(document);
+    document.startViewTransition = ((update: () => void) =>
+      start(() => {
+        update();
+        Object.assign(window, { moved: document.documentElement.style.getPropertyValue('--glide-from') });
+      })) as typeof document.startViewTransition;
+  });
+  await page.getByRole('button', PLAY).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { moved?: string }).moved)).toBe('0px');
+});
+
 test('shows how much has loaded, then goes on without asking for the files again', async ({ page }) => {
   await page.addInitScript(fakeCamera, {});
   const engine = await hold(page, ENGINE);
@@ -110,13 +145,19 @@ test('says to check the internet when the download breaks, and goes on after a r
     refused += 1;
     return route.abort('internetdisconnected');
   });
+  // The app fetches the camera files early, from the first screen and from the test, and neither is over when the alert shows on a busy machine.
+  let gaveUp = 0;
+  page.on('console', (message) => {
+    if (message.text().includes('loading the camera test early')) gaveUp += 1;
+  });
   const alert = page.getByRole('alert');
   const retry = page.getByRole('button', { name: 'Повторить' });
   await page.goto('/');
   await page.getByRole('button', PLAY).click();
   await expect(alert).toHaveText(NETWORK_ERROR);
 
-  const before = refused; // the early downloads have been refused too, by now all of them
+  await expect.poll(() => gaveUp, 'both early downloads are over').toBeGreaterThanOrEqual(2);
+  const before = refused;
   await retry.click();
   await expect.poll(() => refused, 'the retry really asks again').toBe(before + 1);
   await expect(alert).toHaveText(NETWORK_ERROR);

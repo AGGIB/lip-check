@@ -25,11 +25,14 @@ export interface Network {
   readonly out: Layer;
 }
 
-/** Turns weights stored output by output, as trained, into the input-first order used here. */
+/** Turns weights stored output by output, as trained, into the input-first order used here. Plain loops: see decodeWeights. */
 export function layerOf(byOutput: Float32Array, bias: Float32Array): Layer {
   const outputs = bias.length;
   const inputs = byOutput.length / outputs;
-  const w = Float32Array.from({ length: byOutput.length }, (_, i) => byOutput[(i % outputs) * inputs + Math.floor(i / outputs)]!);
+  const w = new Float32Array(byOutput.length);
+  for (let input = 0; input < inputs; input += 1) {
+    for (let output = 0; output < outputs; output += 1) w[input * outputs + output] = byOutput[output * inputs + input]!;
+  }
   return { w, b: bias };
 }
 

@@ -14,11 +14,10 @@ export interface Caption {
 const TIP: Readonly<Record<Sound, StringKey>> = { W: 'run.tip.W', V: 'run.tip.V', TH: 'run.tip.TH', B: 'run.tip.B', H: 'run.tip.H', O: 'run.tip.O' };
 
 /** What the cat says right now. One thought at a time: there is a second to read it. */
-export function captionFor({ phase, index, tries, misses, outcome, combo }: RunState, drill: Drill, locale: Locale): Caption | null {
+export function captionFor({ index, tries, misses, outcome, combo }: RunState, drill: Drill, locale: Locale): Caption {
   const tip = TIP[drill.sound];
   const word = drill.word.toUpperCase();
-  if (phase === 'done') return null;
-  if (phase !== 'outcome' || !outcome) {
+  if (!outcome) {
     if (index === 0 && tries[0]?.length === 0 && misses === 0) return { key: 'run.first', vars: { word }, tone: 'plain', tip };
     return { key: tip, tone: 'plain' };
   }

@@ -32,13 +32,16 @@ export function encodeWeights(w: Float32Array): string {
   return `${scale}:${btoa(bytes.join(''))}`;
 }
 
+/** A plain loop on purpose: with Float32Array.from the 800 000 weights hold up the page, and the cat stops in mid-air. */
 export function decodeWeights(text: string, length: number): Float32Array {
   const [scale, data] = text.split(':');
   const raw = atob(data ?? '');
   if (raw.length !== length) throw new Error(`sound model: expected ${length} weights, got ${raw.length}`);
   const k = Number(scale);
   if (!Number.isFinite(k)) throw new Error('sound model: bad scale');
-  return Float32Array.from({ length }, (_, i) => ((raw.charCodeAt(i) << 24) >> 24) * k);
+  const weights = new Float32Array(length);
+  for (let i = 0; i < length; i += 1) weights[i] = ((raw.charCodeAt(i) << 24) >> 24) * k;
+  return weights;
 }
 
 const isWidth = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v > 0 && v <= MAX_WIDTH;

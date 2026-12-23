@@ -1,0 +1,58 @@
+/*
+ * What index.html shows before the code is here: the home screen without its contents. The same sky stays behind the
+ * stage, which comes in over it when all its pictures are ready, and the sheet is as high as the one the code brings:
+ * on a first visit see below; a learner who comes back gets it as high as their phone laid it out the last time
+ * (src/app/shellSheet.ts). So nothing on the screen changes its place. A phone 320 wide breaks the lead into three
+ * lines on a first visit, and there the sheet grows by one of them.
+ */
+.home__stage {
+  background: linear-gradient(#fff6de 0%, #ffe9c4 26%, #ffd4b0 50%, #f9bfbf 68%);
+}
+
+/* With the pictures at hand the stage is simply there: see app/glide.css for how a screen comes in then */
+[data-late] > .home__scene,
+[data-late] > .dawn__scene {
+  animation: stage-in 280ms ease-out;
+}
+
+/* Not from 0: what starts invisible does not count as painted, and the browser would take a cat of the demo, seconds later, for the largest picture */
+@keyframes stage-in {
+  from {
+    opacity: 0.01;
+  }
+}
+
+/* As high as the sheet with its two lines of a title, a lead and a button in it */
+.shell .home__sheet {
+  --fixed: 264px;
+  height: var(--shell-sheet, calc(var(--fixed) + max(env(safe-area-inset-bottom), var(--space-4)) + 2.12 * clamp(1.5rem, 7.6vw, 1.9375rem)));
+}
+
+/* Safari cuts every line of a text down to whole pixels: six lines are 4px less */
+@supports (font: -apple-system-body) {
+  .shell .home__sheet {
+    --fixed: 260px;
+  }
+}
+
+/* A link straight into the run: before sunrise the sky has other colours, and the sheet comes with its words */
+.dawn,
+.stage--dawn,
+.run[aria-busy='true'],
+.shell:target .home__stage {
+  background: linear-gradient(#b9b3ea 0%, #d6b9e6 34%, #f7c0cc 62%);
+}
+
+.stage--dawn {
+  flex: 1;
+}
+
+.shell:target .home__sheet {
+  display: none;
+}
+
+@media (orientation: landscape) and (max-height: 480px) {
+  .shell .home__sheet {
+    height: auto;
+  }
+}

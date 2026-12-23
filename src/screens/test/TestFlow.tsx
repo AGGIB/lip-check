@@ -63,6 +63,8 @@ export function TestFlow({ course, practice, challenge, progress, onScores, onPr
   const takes = useTakeStore();
   const [baseline, setBaseline] = useState<Baseline | null>(null);
   const [asked, setAsked] = useState(false);
+  /** The browser opens the camera without a question: there is nothing to explain. */
+  const [allowed, setAllowed] = useState(false);
   /** Said right away, not after a tap that cannot work. */
   const [missing] = useState(() => cameraSupport());
   const voice = useRef<SoundModel | null>(null);
@@ -93,10 +95,11 @@ export function TestFlow({ course, practice, challenge, progress, onScores, onPr
       return undefined;
     }
     void loadVoiceModel().then((model) => (voice.current = model));
-    void cameraAlreadyAllowed().then((allowed) => {
+    void cameraAlreadyAllowed().then((already) => {
       if (cancelled) return;
       setAsked(true);
-      if (allowed) void allowCamera();
+      setAllowed(already);
+      if (already) void allowCamera();
     });
     return () => {
       cancelled = true;
@@ -154,11 +157,14 @@ export function TestFlow({ course, practice, challenge, progress, onScores, onPr
   const snapshot = useMemo(() => (flow.phase === 'final' ? takes.snapshot() : null), [flow.phase, takes]);
 
   const cameraError: CameraError | null = camera.status === 'idle' || camera.status === 'asking' || camera.status === 'ready' ? null : camera.status;
+  const error = flow.cameraError ?? cameraError ?? missing;
+  /** The camera is opening, and its stage is the place to wait for it. */
+  const opening = flow.phase === 'permission' && allowed && !error;
   if (!asked) return <div className="stage" aria-busy="true" />;
-  if (flow.phase === 'permission' || (inCamera && cameraError)) {
+  if (!opening && (flow.phase === 'permission' || (inCamera && cameraError))) {
     return (
       <PermissionScreen
-        error={flow.cameraError ?? cameraError ?? missing}
+        error={error}
         link={challenge ? challengeUrl(window.location.href, challenge) : window.location.href}
         busy={camera.status === 'asking'}
         onAllow={() => void allowCamera()}
@@ -177,10 +183,11 @@ export function TestFlow({ course, practice, challenge, progress, onScores, onPr
   }
 
   const result = flow.results[flow.wordIndex] ?? null;
+  const resting = opening || flow.phase === 'calibrating';
   return (
     <CameraStage
       session={session}
-      drill={flow.phase === 'calibrating' ? null : drill}
+      drill={resting ? null : drill}
       baseline={baseline}
       recording={recorder.recording}
       dimmed={flow.phase === 'result'}
@@ -200,7 +207,7 @@ export function TestFlow({ course, practice, challenge, progress, onScores, onPr
     >
       {inTrouble(session) ? (
         <SessionTrouble session={session} onBack={onExit} />
-      ) : flow.phase === 'calibrating' ? (
+      ) : resting ? (
         <CalibrationPanel session={session} onCalibrated={calibrated} />
       ) : (
         <WordPanel

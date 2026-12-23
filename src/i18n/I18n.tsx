@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { detectLocale, format, isLocale, STRINGS, type Locale, type StringKey } from './strings';
 
-type Translate = (key: StringKey, vars?: Readonly<Record<string, string | number>>) => string;
+export type Translate = (key: StringKey, vars?: Readonly<Record<string, string | number>>) => string;
 
 interface I18nValue {
   readonly locale: Locale;

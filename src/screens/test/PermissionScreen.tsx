@@ -36,10 +36,8 @@ const EXPLANATION: Readonly<Record<CameraError, StringKey>> = {
 
 export function PermissionScreen({ error, busy, link, onAllow, onBack, dress }: PermissionScreenProps) {
   const { t } = useI18n();
-  return (
-    <div className={`perm ${dress ? 'perm--dressed' : ''} ${error ? `perm--failed perm--${error}` : ''}`}>
-      <TopBar />
-      {dress ? dress.stage : <LivingLips speech={SPEECH_OF.O} line="#1c1612" size={0.42} ripples={16} gap={0.11} lineWidth={2.2} className="perm__lips" />}
+  const question = (
+    <>
       <section className="perm__body" aria-labelledby="perm-title">
         <h1 id="perm-title" className="perm__title">
           {t(dress?.title ?? 'perm.title')}
@@ -75,6 +73,13 @@ export function PermissionScreen({ error, busy, link, onAllow, onBack, dress }: 
           {t('perm.back')}
         </button>
       </footer>
+    </>
+  );
+  return (
+    <div className={`perm ${dress ? 'perm--dressed' : ''} ${error ? `perm--failed perm--${error}` : ''}`}>
+      <TopBar />
+      {dress ? dress.stage : <LivingLips speech={SPEECH_OF.O} line="#1c1612" size={0.42} ripples={16} gap={0.11} lineWidth={2.2} className="perm__lips" />}
+      {dress ? <div className="perm__sheet">{question}</div> : question}
     </div>
   );
 }

@@ -304,5 +304,11 @@ export async function paintWorld({ sprites, scale }: { readonly sprites: Readonl
     [[70, 66, 0.72], [330, 44, 0.86], [226, 176, 0.42], [470, 132, 0.6], [610, 60, 0.8], [706, 178, 0.5]].forEach(([x, y, k]) => puff(x!, y!, k!));
     out.clouds = canvas;
   }
-  return Object.fromEntries(Object.entries(out).map(([name, canvas]) => [name, canvas.toDataURL('image/webp', name === 'clouds' ? 0.8 : 0.86).split(',')[1]!]));
+  // Clouds have no edges to keep: a quarter of the pixels show the same. Grass hides what a lower quality does to it.
+  const half = Object.assign(document.createElement('canvas'), { width: out.clouds.width / 2, height: out.clouds.height / 2 });
+  const g = half.getContext('2d')!;
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(out.clouds, 0, 0, half.width, half.height);
+  const quality = (name: string): number => (name === 'clouds' ? 0.8 : 0.7);
+  return Object.fromEntries(Object.entries({ ...out, clouds: half }).map(([name, canvas]) => [name, canvas.toDataURL('image/webp', quality(name)).split(',')[1]!]));
 }

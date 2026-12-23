@@ -1,4 +1,6 @@
-import type { FaceLandmarker } from '@mediapipe/tasks-vision';
+import { reportError } from '../app/reportError';
+import type { CameraFiles } from './cameraFiles';
+import type { FaceEngine } from './faceEngine';
 import type { Delegate } from './landmarkerOptions';
 
 export const ENGINE = {
@@ -6,12 +8,17 @@ export const ENGINE = {
   maxRestarts: 3,
   /** An engine that ran this long was fine: what ended it was a locked phone, not a bad GPU. */
   calmMs: 30_000,
+  /** How long the open camera waits for the worker before it starts without the GPU. */
+  patienceMs: 4000,
 } as const;
 
-export interface FaceEngine {
-  readonly landmarker: FaceLandmarker;
-  /** The phone has taken the graphics away (iOS does it to pages in the background): every later answer would be empty. */
-  readonly lost: () => boolean;
+/** Where the engine can work, best first: the page never stands still, it does while the GPU looks, or it does for longer. */
+const PLACES = ['worker', 'page', 'processor'] as const;
+
+interface Makers {
+  readonly load: () => Promise<CameraFiles>;
+  readonly worker: (files: CameraFiles) => Promise<FaceEngine>;
+  readonly page: (files: CameraFiles, delegate: Delegate) => Promise<FaceEngine>;
 }
 
 interface EngineKeeper {
@@ -23,31 +30,74 @@ interface EngineKeeper {
 
 interface Held {
   readonly engine: FaceEngine;
-  /** Works without the GPU only because the GPU was late. It serves one round: the next asks the GPU again. */
+  /** Works without the GPU only because the worker was late. It serves one round: the next asks the worker again. */
   readonly stopgap: boolean;
 }
 
-export function createEngineKeeper(
-  create: (delegate: Delegate) => Promise<FaceEngine>,
-  gpuReady: () => Promise<boolean>,
-  now: () => number = () => performance.now(),
-): EngineKeeper {
-  let delegate: Delegate = 'GPU';
+/** Null when it takes longer than a learner should wait. It then goes on in the background. */
+async function soon(coming: Promise<FaceEngine>): Promise<FaceEngine | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const tooLong = new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), ENGINE.patienceMs)));
+  try {
+    return await Promise.race([coming, tooLong]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export function createEngineKeeper({ load, worker, page }: Makers, now: () => number = () => performance.now()): EngineKeeper {
+  /** The best place that works on this phone, as far as we know. */
+  let at = 0;
+  /** The worker's engine while it is still getting ready. */
+  let coming: Promise<FaceEngine> | null = null;
   let starting: Promise<Held> | null = null;
   let held: Held | null = null;
   let restarts = 0;
   let lastRestart = -Infinity;
 
+  /** Gives up the worker that is still getting ready. It closes once it is: else it keeps its graphics and its model for the visit. */
+  const forget = (): void => {
+    void coming?.then((engine) => engine.close(), () => undefined); // if it fails instead, nobody is waiting to hear it
+    coming = null;
+  };
+
+  const fromWorker = async (files: CameraFiles): Promise<Held> => {
+    let engine = await soon((coming ??= worker(files)));
+    if (engine?.lost()) {
+      engine.close(); // the phone was locked on the first screen
+      engine = await soon((coming = worker(files)));
+    }
+    if (!engine) return { engine: await page(files, 'CPU'), stopgap: true };
+    coming = null;
+    return { engine, stopgap: false };
+  };
+
+  const open = async (place: (typeof PLACES)[number], files: CameraFiles): Promise<Held> => {
+    if (place === 'worker') return fromWorker(files);
+    return { engine: await page(files, place === 'page' ? 'GPU' : 'CPU'), stopgap: false };
+  };
+
   const start = async (): Promise<Held> => {
-    if (delegate === 'CPU') return { engine: await create('CPU'), stopgap: false };
-    if (!(await gpuReady())) return { engine: await create('CPU'), stopgap: true };
-    // WebGL can be unavailable (some Android WebViews, headless): the CPU path is slower but works.
-    return { engine: await create('GPU').catch(() => create('CPU')), stopgap: false };
+    const files = await load();
+    let failure: unknown;
+    for (const place of PLACES.slice(at)) {
+      try {
+        const next = await open(place, files);
+        at = PLACES.indexOf(place);
+        if (at > 0) forget(); // the worker is out, also when the stopgap failed while it was late
+        return next;
+      } catch (error: unknown) {
+        reportError(`starting face tracking (${place})`, error);
+        failure = error;
+      }
+    }
+    forget(); // nothing works right now, so nothing is ruled out: without a network, for one, everything fails
+    throw failure;
   };
 
   const drop = (): void => {
     try {
-      held?.engine.landmarker.close();
+      held?.engine.close();
     } catch {
       // a broken engine may fail to close too, and it is thrown away anyway
     }
@@ -71,8 +121,9 @@ export function createEngineKeeper(
     const calm = now() - lastRestart > ENGINE.calmMs;
     restarts = calm ? 1 : restarts + 1;
     lastRestart = now();
-    // Losing the graphics is what a locked phone does. Failing with them in place, or losing them again at once, is a bad GPU.
-    if (!held?.engine.lost() || restarts > 1) delegate = 'CPU';
+    // Losing the graphics is what a locked phone does. Failing with them in place, or losing them again at once, is a bad place.
+    const bad = !held?.engine.lost() || restarts > 1;
+    if (bad && !held?.stopgap) at = Math.min(at + 1, PLACES.length - 1);
     drop();
     return restarts <= ENGINE.maxRestarts;
   };

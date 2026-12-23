@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { keepContexts, takeGraphics } from './graphics';
+import { graphicsInUse, keepContexts, takeGraphics } from './graphics';
 
 /**
  * The run on a real face and a real voice, with nobody pressing anything: Chrome's fake microphone says "white" over and
@@ -34,6 +34,30 @@ const watchRun = (): void => {
   }).observe(document, { attributes: true, subtree: true, attributeFilter: ['data-pose', 'data-tone'] });
 };
 
+/**
+ * The phone takes the camera away right after the last word, while the report is on its way, and does not give it back at
+ * once: the attempt to open it again is two calls, with the microphone and without it.
+ */
+const loseCameraAfterLastWord = (): void => {
+  const open = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+  let stream: MediaStream | null = null;
+  let calls = 0;
+  navigator.mediaDevices.getUserMedia = async (wanted) => {
+    calls += 1;
+    if (calls === 2 || calls === 3) throw new DOMException('no', 'NotAllowedError');
+    stream = await open(wanted);
+    return stream;
+  };
+  const start = document.startViewTransition.bind(document);
+  document.startViewTransition = ((update: () => void) => {
+    if (document.documentElement.dataset.glide !== 'curtain' && calls === 1) {
+      stream?.getTracks().forEach((track) => track.stop());
+      document.dispatchEvent(new Event('visibilitychange'));
+    }
+    return start(update);
+  }) as typeof document.startViewTransition;
+};
+
 test.beforeEach(async ({ page }) => {
   // Desktop Chrome has no share sheet for links in a test run: use the clipboard path, as most laptops do.
   await page.addInitScript(() => {
@@ -45,6 +69,7 @@ test('flies over a clean word, crashes into the accent, and sends the cat to a f
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.addInitScript(watchRun);
+  await page.addInitScript(loseCameraAfterLastWord);
   await page.goto('/');
   await page.getByRole('button', { name: 'Играть' }).click();
   await expect(page.locator('.run-word'), 'the first word').toBeVisible({ timeout: 45_000 });
@@ -74,6 +99,12 @@ test('flies over a clean word, crashes into the accent, and sends the cat to a f
   await page.getByRole('button', { name: 'Показать друзьям' }).click();
   expect((await download).suggestedFilename()).toMatch(/\.png$/);
 
+  // The next run starts: the question about a camera that was gone for a moment does not come back with it.
+  await page.getByRole('button', { name: 'Играть еще раз' }).click();
+  await expect(card).toHaveCount(0);
+  await expect(page.locator('.hud__exit')).toBeVisible();
+  await expect(page.locator('.perm')).toHaveCount(0);
+
   await page.goto(link ?? '/');
   const banner = page.getByTestId('challenge-banner');
   await expect(banner).toContainText('Aidos');
@@ -82,17 +113,18 @@ test('flies over a clean word, crashes into the accent, and sends the cat to a f
 });
 
 test('goes on after the phone has taken the graphics away in the middle of a run', async ({ page }) => {
-  await page.addInitScript(keepContexts);
+  await keepContexts(page);
   await page.goto('/#/test/en');
   await expect(page.locator('.run-word')).toBeVisible({ timeout: 45_000 });
   const settled = page.locator('.hud__lights li:not([data-light="now"], [data-light="ahead"])');
-  expect(await page.evaluate(takeGraphics), 'the graphics were in use').toBeGreaterThan(0);
+  expect(await graphicsInUse(page), 'the face is looked for in a worker, or every look would stop the cat').toEqual({ page: 0, workers: 1 });
+  expect(await takeGraphics(page), 'the graphics were in use').toBeGreaterThan(0);
   await expect.poll(() => settled.count(), { message: 'words said after that', timeout: 45_000 }).toBeGreaterThan(0);
 
   // A phone that keeps taking them: the learner is told and can go on, with the same words behind them.
   const trouble = page.getByRole('alert');
   await expect(async () => {
-    await page.evaluate(takeGraphics);
+    await takeGraphics(page);
     await expect(trouble).toContainText('Распознавание губ остановилось', { timeout: 1_000 });
   }).toPass({ timeout: 40_000 });
   const before = await settled.count();

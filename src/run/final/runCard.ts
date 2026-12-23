@@ -1,7 +1,13 @@
 import type { Picture } from '../../share/picture';
+import { atMost, type ArtStore } from '../art/artStore';
+import { STRIP_FILES } from '../art/stageArt';
 import { picture as placed } from '../art/worn';
 import type { ObstacleId } from '../runWords';
-import { drawFlying, drawSitting, flyingFiles, loadImages, sittingFiles, SITTING_SIZE } from './pictures';
+import { art } from '../useArt';
+import { arrived, counted, fallen, flown, grown, isLit } from './entrance';
+import { drawParts, rehearse, type Part } from './parts';
+import { drawFlying, drawSitting, flyingFiles, sittingFiles, SITTING_SIZE, type Images } from './pictures';
+import { slices } from './slices';
 import { twoLines } from './twoLines';
 
 export interface Crash {
@@ -15,7 +21,6 @@ export interface RunCardContent {
   /** Two short lines: what my accent has done to the cat. */
   readonly title: string;
   readonly persona: string;
-  readonly quote: string;
   /** Everything he ran into, in that order. None: a clean run. */
   readonly crashes: readonly Crash[];
   /** Sounds he caught, for the picture of a clean run. */
@@ -26,6 +31,7 @@ export interface RunCardContent {
 }
 
 type Ctx = CanvasRenderingContext2D;
+type Box = readonly [x: number, y: number, w: number, h: number];
 
 const [W, H] = [1080, 1350];
 const M = 64;
@@ -33,6 +39,8 @@ const DISPLAY = '"Unbounded Variable", "Arial Black", sans-serif';
 const UI = '"Onest Variable", "Segoe UI", sans-serif';
 const FONTS = ['800 100px "Unbounded Variable"', '600 40px "Onest Variable"', '700 40px "Onest Variable"'] as const;
 const PLUM = '#33193b';
+/** Longer than that nobody waits for a picture or a font: a card with a gap in it is better than an empty one, and the share sheet only opens soon after the tap. */
+const PATIENCE_MS = 3000;
 
 /** Pixels of the card per unit of the stage, and where its lower edge lies. */
 const U = 1.95;
@@ -53,16 +61,14 @@ const SIGN_SIZE = 34;
 const CAT = { x: 148, scale: 1.12 } as const;
 /** The road to the right of him. */
 const PILE = { x: 610, w: 462 } as const;
+/** Where the parts lie in the finished picture, with some air around them. What is cut off lies outside of the card. */
+const WORLD_BOX: Box = [0, 560, W, H - 560];
+const TITLE_BOX: Box = [0, 40, W, 280];
+const SITTING_BOX: Box = [0, 400, 640, 840];
+const FLYING_BOX: Box = [0, 490, 740, 720];
+const PLATE_BOX: Box = [0, 1236, W, 96];
 
-const clamp01 = (x: number): number => Math.min(1, Math.max(0, x));
-const easeOut = (x: number): number => 1 - (1 - clamp01(x)) ** 3;
-/** Falls, and settles after one small hop. */
-function drop(x: number): number {
-  const p = clamp01(x);
-  if (p < 0.62) return (p / 0.62) ** 2;
-  const hop = (p - 0.62) / 0.38;
-  return 1 - 0.09 * Math.sin(Math.PI * hop) * (1 - hop * 0.4);
-}
+const HERE = [0, 0] as const;
 
 function font(ctx: Ctx, weight: number, size: number, family = DISPLAY): void {
   ctx.font = `${weight} ${size.toFixed(1)}px ${family}`;
@@ -77,27 +83,31 @@ function fit(ctx: Ctx, text: string, weight: number, max: number, width: number,
   return size;
 }
 
-function drawSky(ctx: Ctx): void {
+/** Everything that stays still behind the rays of the sun. */
+function drawSky(ctx: Ctx, images: Images): void {
   const sky = ctx.createLinearGradient(0, 0, 0, 1000);
   [[0, '#fff6de'], [0.3, '#ffe9c4'], [0.62, '#ffd4b0'], [0.86, '#f9bfbf']].forEach(([at, colour]) => sky.addColorStop(at as number, colour as string));
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, W, H);
-}
-
-function drawSun(ctx: Ctx, card: RunCardContent, reveal: number): void {
-  const { x, y, r, rays } = SUN;
+  const clouds = images.get('/run/clouds.webp');
+  if (clouds) ctx.drawImage(clouds, -160, 40, STRIP_WIDTH * 1.9, 240 * 1.9);
+  const { x, y, r } = SUN;
   const glow = ctx.createRadialGradient(x, y, r * 0.6, x, y, r * 2.6);
   glow.addColorStop(0, 'rgba(255, 208, 110, 0.85)');
   glow.addColorStop(1, 'rgba(255, 214, 120, 0)');
   ctx.fillStyle = glow;
   ctx.fillRect(x - r * 3, y - r * 3, r * 6, r * 6);
+}
+
+function drawSun(ctx: Ctx, card: RunCardContent, reveal: number): void {
+  const { x, y, r, rays } = SUN;
   ctx.lineCap = 'round';
   ctx.lineWidth = r * 0.085;
   for (let i = 0; i < rays; i += 1) {
     const angle = (i * 2 * Math.PI) / rays - Math.PI / 2;
     // The rays count: as many are long as there are points
     const long = i < (rays * card.score) / 100;
-    const to = r * (1.24 + (long ? 0.26 * easeOut(reveal * 1.4 - (i / rays) * 0.4) : 0));
+    const to = r * (1.24 + (long ? 0.26 * grown(reveal, i, rays) : 0));
     ctx.strokeStyle = i % 2 ? '#ffc53a' : '#ff9d1c';
     ctx.globalAlpha = long ? 1 : 0.45;
     ctx.beginPath();
@@ -112,14 +122,40 @@ function drawSun(ctx: Ctx, card: RunCardContent, reveal: number): void {
   ctx.fill();
   ctx.fillStyle = PLUM;
   ctx.textAlign = 'center';
-  const shown = String(Math.round(card.score * easeOut(reveal * 1.2)));
+  const shown = String(Math.round(card.score * counted(reveal)));
   font(ctx, 800, card.score === 100 ? 132 : 164);
   ctx.fillText(shown, x - 4, y + 44);
   font(ctx, 700, 36, UI);
   ctx.fillText(card.outOf, x, y + 98);
 }
 
-function drawObstacle(ctx: Ctx, images: ReadonlyMap<string, HTMLImageElement>, { obstacle, sign }: Crash, x: number, scale: number): void {
+function drawWorld(ctx: Ctx, images: Images): void {
+  STRIPS.forEach(({ name, bottom, height, from }) => {
+    const strip = images.get(`/run/${name}.webp`);
+    if (strip) ctx.drawImage(strip, -from * U, FLOOR - (bottom + height) * U, STRIP_WIDTH * U, height * U);
+  });
+}
+
+function drawTitle(ctx: Ctx, card: RunCardContent): void {
+  ctx.fillStyle = PLUM;
+  ctx.textAlign = 'left';
+  font(ctx, 700, 32, UI);
+  ctx.fillText(card.brand, M, 92);
+  const lines = twoLines(card.title);
+  const size = Math.min(...lines.map((line) => fit(ctx, line, 800, 78, W - 2 * M)));
+  font(ctx, 800, size);
+  lines.forEach((line, i) => ctx.fillText(line, M, 188 + i * size * 1.12));
+}
+
+/** The obstacle with its sign, which stands above it. */
+function obstacleBox({ obstacle }: Crash, x: number, scale: number): Box {
+  const { y, w, h } = placed(obstacle, scale);
+  const half = Math.ceil(Math.max(w / 2, 170)) + 10;
+  const top = Math.floor(FEET + 14 - 200 * scale + y);
+  return [Math.floor(x) - half, top - 110, 2 * half, Math.ceil(h) + 120];
+}
+
+function drawObstacle(ctx: Ctx, images: Images, { obstacle, sign }: Crash, x: number, scale: number): void {
   const { file, y: top, w, h } = placed(obstacle, scale);
   const image = images.get(file);
   const ground = FEET + 14;
@@ -178,67 +214,83 @@ function drawPlate(ctx: Ctx, card: RunCardContent): void {
   ctx.fillText(card.persona, M + 14, y + 51);
 }
 
-function drawRunCard(ctx: Ctx, images: ReadonlyMap<string, HTMLImageElement>, card: RunCardContent, reveal: number): void {
-  ctx.save();
-  ctx.textBaseline = 'alphabetic';
-  drawSky(ctx);
-  const clouds = images.get('/run/clouds.webp');
-  if (clouds) ctx.drawImage(clouds, -160, 40, STRIP_WIDTH * 1.9, 240 * 1.9);
-  drawSun(ctx, card, reveal);
-  STRIPS.forEach(({ name, bottom, height, from }) => {
-    const strip = images.get(`/run/${name}.webp`);
-    if (strip) ctx.drawImage(strip, -from * U, FLOOR - (bottom + height) * U, STRIP_WIDTH * U, height * U);
+/** After a run with crashes: he sits there in all he has run into, and it lies next to him. */
+function crashParts(images: Images, crashes: readonly Crash[]): readonly Part[] {
+  const shown = crashes.slice(0, SHOWN);
+  const scale = [1.4, 1.12, 0.84][shown.length - 1]!;
+  const pile = shown.map((crash, i): Part => {
+    const x = PILE.x + ((i + 0.5) * PILE.w) / shown.length;
+    return { box: obstacleBox(crash, x, scale), paint: (ctx) => drawObstacle(ctx, images, crash, x, scale), way: (reveal) => [640 * (1 - arrived(reveal, i)), 0] };
   });
-
-  ctx.fillStyle = PLUM;
-  ctx.textAlign = 'left';
-  font(ctx, 700, 32, UI);
-  ctx.fillText(card.brand, M, 92);
-  const lines = twoLines(card.title);
-  const size = Math.min(...lines.map((line) => fit(ctx, line, 800, 78, W - 2 * M)));
-  font(ctx, 800, size);
-  lines.forEach((line, i) => ctx.fillText(line, M, 188 + i * size * 1.12));
-
-  if (card.crashes.length === 0) {
-    const fly = easeOut(reveal * 1.2);
-    drawFlying(ctx, images, -60 + 90 * fly - 40, 520 + 60 * (1 - fly), 1.02);
-    card.sounds.slice(0, SHOWN).forEach((sound, i) => {
-      if (reveal > 0.35 + i * 0.15) drawLight(ctx, sound, 700 + i * 130, 960 - i * 70, 56);
-    });
-  } else {
-    const shown = card.crashes.slice(0, SHOWN);
-    const scale = [1.4, 1.12, 0.84][shown.length - 1]!;
-    shown.forEach((crash, i) => {
-      const come = easeOut(reveal * 1.6 - 0.12 * i - 0.1);
-      drawObstacle(ctx, images, crash, PILE.x + ((i + 0.5) * PILE.w) / shown.length + 640 * (1 - come), scale);
-    });
-    const [w, h] = [SITTING_SIZE.w * CAT.scale, SITTING_SIZE.h * CAT.scale];
-    const top = FEET + 26 - h;
-    ctx.fillStyle = 'rgba(120, 50, 30, 0.26)';
-    ctx.beginPath();
-    ctx.ellipse(CAT.x + w * 0.5, FEET + 14, w * 0.44 * (0.4 + 0.6 * drop(reveal * 1.5)), 22, 0, 0, 7);
-    ctx.fill();
-    drawSitting(ctx, images, CAT.x, -h + (top + h) * drop(reveal * 1.5), CAT.scale, card.crashes.map((c) => c.obstacle));
-  }
-  drawPlate(ctx, card);
-  ctx.restore();
+  const [w, h] = [SITTING_SIZE.w * CAT.scale, SITTING_SIZE.h * CAT.scale];
+  const top = FEET + 26 - h;
+  const shadow: Part = {
+    live: (ctx, reveal) => {
+      ctx.fillStyle = 'rgba(120, 50, 30, 0.26)';
+      ctx.beginPath();
+      ctx.ellipse(CAT.x + w * 0.5, FEET + 14, w * 0.44 * (0.4 + 0.6 * fallen(reveal)), 22, 0, 0, 7);
+      ctx.fill();
+    },
+  };
+  const cat: Part = {
+    box: SITTING_BOX,
+    paint: (ctx) => drawSitting(ctx, images, CAT.x, top, CAT.scale, crashes.map((c) => c.obstacle)),
+    way: (reveal) => [0, (top + h) * (fallen(reveal) - 1)],
+  };
+  return [...pile, shadow, cat];
 }
 
+/** After a clean run: he flies past the sun, after the sounds he has caught. */
+function cleanParts(images: Images, sounds: readonly string[]): readonly Part[] {
+  const cat: Part = { box: FLYING_BOX, paint: (ctx) => drawFlying(ctx, images, -10, 520, 1.02), way: (reveal) => [90 * (flown(reveal) - 1), 60 * (1 - flown(reveal))] };
+  const lights = sounds.slice(0, SHOWN).map((sound, i): Part => {
+    const [x, y, r] = [700 + i * 130, 960 - i * 70, 56];
+    return { box: [x - 2 * r, y - 2 * r, 4 * r, 4 * r], paint: (ctx) => drawLight(ctx, sound, x, y, r), way: (reveal) => (isLit(reveal, i) ? HERE : null) };
+  });
+  return [cat, ...lights];
+}
+
+/** From the back to the front. */
+const cardParts = (images: Images, card: RunCardContent): readonly Part[] => [
+  { box: [0, 0, W, H], paint: (ctx) => drawSky(ctx, images) },
+  { live: (ctx, reveal) => drawSun(ctx, card, reveal) },
+  { box: WORLD_BOX, paint: (ctx) => drawWorld(ctx, images) },
+  { box: TITLE_BOX, paint: (ctx) => drawTitle(ctx, card) },
+  ...(card.crashes.length === 0 ? cleanParts(images, card.sounds) : crashParts(images, card.crashes)),
+  { box: PLATE_BOX, paint: (ctx) => drawPlate(ctx, card) },
+];
+
 /** What the accent has done to the cat: the picture on the report, and the one that goes to friends. */
-export function runCard(card: RunCardContent): Picture {
+export function runCard(card: RunCardContent, pictures: ArtStore<HTMLImageElement> = art): Picture {
   const cat = card.crashes.length === 0 ? flyingFiles : sittingFiles(card.crashes.map((c) => c.obstacle));
-  const files = ['/run/clouds.webp', ...STRIPS.map((s) => `/run/${s.name}.webp`), ...card.crashes.map((c) => `/run/${c.obstacle}.webp`), ...cat];
-  let images: ReadonlyMap<string, HTMLImageElement> = new Map();
+  const files = [...STRIP_FILES, ...card.crashes.map((c) => `/run/${c.obstacle}.webp`), ...cat];
+  const text = `${card.title} ${card.persona} ${card.brand} ${card.outOf}`; // letters of another script are a file of their own
+  const fonts = (): Promise<unknown> => Promise.allSettled(FONTS.map((f) => document.fonts.load(f, text)));
+  const fresh = (): readonly Part[] => cardParts(pictures.get(files), card);
+  let layers: readonly Part[] | null = null;
+  let rehearsal: Promise<void> | null = null;
+  /** The canvas the entrance plays on. */
+  let stage: Ctx | null = null;
   return {
     width: W,
     height: H,
     fileName: `lip-check-${card.score}.png`,
-    load: async () => {
-      const text = `${card.title} ${card.persona} ${card.brand} ${card.outOf}`; // letters of another script are a file of their own
-      await Promise.allSettled(FONTS.map((f) => document.fonts.load(f, text)));
-      const missing = files.filter((file) => !images.has(file)); // sharing tries again what the first look did not get
-      images = new Map([...images, ...(await loadImages(missing))]);
+    load: async () => void (await Promise.all([atMost(fonts(), PATIENCE_MS), pictures.load(files, PATIENCE_MS)])), // sharing asks again for what did not arrive in time
+    isReady: () => pictures.has(files) && FONTS.every((f) => document.fonts.check(f, text)),
+    draw: (ctx, reveal) => {
+      // The show is over with its last frame on its own canvas, or with any finished picture when no entrance plays.
+      // Sharing in the middle of it paints the finished picture on a canvas of its own, and the entrance goes on in its layers.
+      if (reveal < 1) stage = ctx;
+      else if (stage === ctx || stage === null) [layers, rehearsal, stage] = [null, null, null];
+      drawParts(ctx, reveal < 1 ? (layers ?? fresh()) : fresh(), reveal); // the last frame is painted in one go
     },
-    draw: (ctx, reveal) => drawRunCard(ctx, images, card, reveal),
+    rehearse: () => {
+      if (rehearsal) return rehearsal;
+      const coming = rehearse(fresh(), slices()).then((ready) => {
+        if (rehearsal === coming) layers = ready; // a show that is over by now has no use for them
+      });
+      rehearsal = coming;
+      return coming;
+    },
   };
 }

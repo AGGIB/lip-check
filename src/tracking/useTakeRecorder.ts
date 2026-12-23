@@ -16,7 +16,7 @@ export interface TakeRecording {
  * after the word (speech, then a pause) or at the time limit, and is handed to `onTake` together with its sound. The caller owns its bitmaps.
  */
 export function useTakeRecorder(
-  { tracker, video, meter }: Pick<LipSession, 'tracker' | 'video' | 'meter'>,
+  { tracker, meter }: Pick<LipSession, 'tracker' | 'meter'>,
   enabled: boolean,
   onTake: (take: RecordedTake) => Promise<void>,
 ): TakeRecording {
@@ -43,11 +43,11 @@ export function useTakeRecorder(
   }, [meter, onTakeRef]);
 
   useEffect(() => {
-    if (!tracker || !video || !enabled) return undefined;
+    if (!tracker || !enabled) return undefined;
     const recorder = new TakeRecorder();
     recorderRef.current = recorder;
-    const unsubscribe = tracker.subscribe((frame) => {
-      recorder.push(frame, video);
+    const unsubscribe = tracker.subscribe((frame, picture) => {
+      recorder.push(frame, picture);
       if (recorder.shouldStop()) void finish();
     });
     return () => {
@@ -56,7 +56,7 @@ export function useTakeRecorder(
       recorderRef.current = null;
       setRecording(false);
     };
-  }, [tracker, video, enabled, finish]);
+  }, [tracker, enabled, finish]);
 
   const begin = useCallback(() => {
     const recorder = recorderRef.current;

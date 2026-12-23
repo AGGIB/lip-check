@@ -1,7 +1,8 @@
 /* One --k times 390 px is the width of the stage. Everything below is written in the pixels of a 390 px wide phone. */
 .scene {
   --k: 1;
-  --tilt: 0deg;
+  /* As much of the world as the stage shows, in the same pixels */
+  --view: 390px;
   --ground-drop: 0px;
   position: relative;
   width: 100%;
@@ -11,10 +12,15 @@
   isolation: isolate;
 }
 
-.scene__camera,
-.scene__sky {
+.scene__camera {
   position: absolute;
   inset: 0;
+}
+
+/* A little larger than the stage: nothing must show behind it when the camera shakes */
+.scene__sky {
+  position: absolute;
+  inset: -16px;
 }
 
 .scene__sky {
@@ -59,11 +65,11 @@
   pointer-events: none;
 }
 
-/* Two periods of 760 px side by side: moving by one of them brings the same picture back */
+/* The picture repeats every 760 px: moving by one of them brings the same view back. 20 px more on both sides, see the sky. */
 .strip {
   position: absolute;
-  left: 0;
-  width: 1520px;
+  left: -20px;
+  width: calc(800px + var(--view));
   background-repeat: repeat-x;
   background-size: 760px 100%;
   will-change: transform;
@@ -75,6 +81,13 @@
   background-image: url('/run/clouds.webp');
   scale: var(--k);
   transform-origin: 0 0;
+  animation: clouds-drift 150s linear infinite;
+}
+
+@keyframes clouds-drift {
+  to {
+    transform: translateX(-760px);
+  }
 }
 
 .strip--mountains {
@@ -193,12 +206,6 @@
   height: 210px;
   max-width: none;
   opacity: 0;
-  transition: opacity 180ms linear;
-}
-
-.scene[data-cloud='on'] .scene__cloud {
-  opacity: 1;
-  transition-duration: 1ms;
 }
 
 /* Small pieces. The origin is between the cat's feet */

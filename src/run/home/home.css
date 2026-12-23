@@ -97,7 +97,13 @@
   letter-spacing: -0.04em;
   color: var(--plum);
   background: #fff;
-  animation: says-pop 200ms var(--ease-back);
+  transform-origin: calc(100% + 9px) 50%;
+  animation: says-pop 220ms var(--ease-back);
+}
+
+.home__says--last {
+  animation: says-gone 160ms ease-in;
+  opacity: 0;
 }
 
 .home__says::after {
@@ -121,6 +127,16 @@
 @keyframes says-pop {
   from {
     transform: scale(0.6);
+    opacity: 0;
+  }
+}
+
+@keyframes says-gone {
+  from {
+    opacity: 1;
+  }
+  to {
+    transform: scale(0.7);
     opacity: 0;
   }
 }
@@ -182,6 +198,8 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
+  /* As high as the choice of a course it stands in for: the page has painted the sheet that high before the code came */
+  min-height: 52px;
   margin: 0;
   font-weight: 650;
   font-size: var(--text-lead);

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CameraError } from '../app/flowReducer';
+import { glideOver } from '../app/glide';
+import { cameraHasOpened } from './cameraAlreadyAllowed';
 import { cameraSupport } from './cameraSupport';
 
 export type CameraStatus = 'idle' | 'asking' | 'ready' | CameraError;
@@ -60,6 +62,7 @@ export function useCamera(): CameraState {
     const asked = visit.current;
     try {
       const next = await open();
+      cameraHasOpened();
       if (asked !== visit.current) {
         release(next);
         return 'idle';
@@ -78,9 +81,10 @@ export function useCamera(): CameraState {
 
   useEffect(
     () => () => {
+      const last = streamRef.current;
       visit.current += 1;
-      release(streamRef.current);
       streamRef.current = null;
+      void glideOver().then(() => release(last)); // a camera that goes out turns its picture black, and that is still on show
     },
     [],
   );

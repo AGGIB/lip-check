@@ -10,7 +10,7 @@ import type { LipSession } from '../tracking/useLipSession';
 import { LiveEar, type Opinion } from '../voice/liveEar';
 import type { SoundModel } from '../voice/soundModel';
 import { hush, quietSince } from '../voice/speaker';
-import { approachMs, initialRun, runReducer, type RunState } from './runState';
+import { approachMs, initialRun, runReducer, type Outcome, type RunState } from './runState';
 import type { ObstacleId, RunWord } from './runWords';
 import { SETTLE_MS, type SceneMotion } from './scene/SceneMotion';
 import { playOutcome } from './sfx';
@@ -58,6 +58,8 @@ export function useRun({ words, session, baseline, voice, motion, active }: RunO
   const clips = useRef(new Map<number, TakeAudio>());
   const ear = useRef<LiveEar<Verdict> | null>(null);
   const spokenAt = useRef(0);
+  /** The ending the stage has played already. */
+  const staged = useRef<Outcome | null>(null);
   const { meter, tracker } = session;
   const word = words[state.index]!;
   const now = useLatest({ word, baseline, motion });
@@ -113,16 +115,21 @@ export function useRun({ words, session, baseline, voice, motion, active }: RunO
     if (phase === 'approach') {
       const ms = approachMs(index, tried, words.length);
       hush();
-      motion.approach(ms);
+      const reachedAt = ms === null ? null : ms + GRACE_MS;
+      motion.approach(reachedAt);
       ear.current?.arm(Math.max(performance.now(), quietSince()));
-      if (ms !== null) later(ms + GRACE_MS, () => dispatch({ type: 'REACHED' }));
+      if (reachedAt !== null) later(reachedAt, () => dispatch({ type: 'REACHED' }));
     } else if (phase === 'air') {
       later(LOST_MS, () => dispatch({ type: 'RESUME' }));
     } else if (phase === 'outcome' && outcome) {
       ear.current?.disarm();
       const { kind } = outcome;
-      motion.settle(kind, now.current.word.obstacle);
-      playOutcome(kind, combo, now.current.word.obstacle);
+      // Back from another app in the middle of it: played once more, the road would run back to the obstacle it has passed.
+      if (staged.current !== outcome) {
+        staged.current = outcome;
+        motion.settle(kind, now.current.word.obstacle);
+        playOutcome(kind, combo, now.current.word.obstacle);
+      }
       if (kind === 'crash') later(DRESS_MS, () => setOutfits((worn) => (worn.includes(now.current.word.obstacle) ? worn : [...worn, now.current.word.obstacle])));
       later(SETTLE_MS[kind], () => {
         const spoken = outcome.result !== null && kind !== 'again'; // not a cough

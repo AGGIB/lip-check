@@ -1,16 +1,25 @@
-import type { CSSProperties } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { misheard, wordParts, type Drill, type Meaning } from '../drills/drills';
 import { useI18n } from '../i18n/I18n';
 import type { TakeResult } from '../lips/analyzeTake';
 import type { SunTone } from './sun/Sun';
+import { useBefore } from './useBefore';
 
-interface WordSignProps {
+interface Look {
   readonly drill: Drill;
   /** The learner is saying it right now. */
   readonly said: boolean;
   readonly tone: SunTone;
   readonly result: TakeResult | null;
 }
+
+interface WordSignProps extends Look {
+  /** Which word of the run it is. */
+  readonly index: number;
+}
+
+/** As long as word-out in run.css. */
+const LEAVE_MS = 180;
 
 /** What the word turned into, when it did. */
 function heardWord(drill: Drill, result: TakeResult | null): { readonly word: string; readonly meaning?: Meaning } | null {
@@ -31,23 +40,37 @@ function Letters({ text, marked = 0, from = 0 }: { readonly text: string; readon
   );
 }
 
-/** The word over the road. It lights up letter by letter while it is said, and turns over into what was heard. */
-export function WordSign({ drill, said, tone, result }: WordSignProps) {
+/** It lights up letter by letter while it is said, and turns over into what was heard. */
+function Word({ drill, said, tone, result, leaving = false }: Look & { readonly leaving?: boolean }) {
   const { locale } = useI18n();
   const { before, sound } = wordParts(drill);
   const heard = heardWord(drill, result);
+  // It stays on the back while the card turns round again, or there would be no word at all for a moment.
+  const [back, setBack] = useState(heard?.word ?? '');
+  if (heard && heard.word !== back) setBack(heard.word);
   return (
-    <div className="run-word" data-said={said} data-tone={tone}>
+    <div className="run-word" data-said={said} data-tone={tone} data-leaving={leaving} aria-hidden={leaving}>
       <p className="run-word__card" lang={drill.course} data-turned={heard !== null} data-size={drill.word.length > 5 ? 'long' : 'short'}>
         <span className="visually-hidden">{(heard ?? drill).word}</span>
         <span className="run-word__side" aria-hidden="true">
           <Letters text={drill.word} from={before.length} marked={sound.length} />
         </span>
         <span className="run-word__side run-word__side--back" aria-hidden="true">
-          {heard ? <Letters text={heard.word} /> : null}
+          <Letters text={back} />
         </span>
       </p>
       <p className="run-word__meaning">{heard ? (heard.meaning?.[locale] ?? ' ') : drill.meaning[locale]}</p>
     </div>
+  );
+}
+
+/** The word over the road. The last one passes by like everything else there, while the next one comes. */
+export function WordSign({ index, ...look }: WordSignProps) {
+  const last = useBefore(index, look, LEAVE_MS);
+  return (
+    <>
+      {last ? <Word key={last.id} {...last.value} leaving /> : null}
+      <Word key={index} {...look} />
+    </>
   );
 }

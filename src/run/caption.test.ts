@@ -53,6 +53,7 @@ describe('after the leap', () => {
   });
 });
 
-test('says nothing once the run is over', () => {
-  expect(captionFor(runReducer(runReducer(initialRun(1), ok), next), west, 'ru')).toBeNull();
+test('keeps the last line when the run is over: the report grows out of that picture', () => {
+  const last = runReducer(initialRun(1), ok);
+  expect(captionFor(runReducer(last, next), west, 'ru')).toEqual(captionFor(last, west, 'ru'));
 });

@@ -3,35 +3,35 @@ import { extractFeatures, NO_COLOR } from '../lips/features';
 import { INNER_LIP_RING } from '../lips/landmarks';
 import { mouthColorStats } from '../lips/mouthColor';
 import type { Blendshapes, ColorStats, Point } from '../lips/types';
-import type { TrackedFrame } from './takeRecorder';
+import type { Face } from './faceEngine';
 
 const COLOR_SAMPLE_WIDTH = 64;
 const MIN_MOUTH_OPENING_PX = 2;
+const NO_FACE: Face = Object.freeze({ features: null, points: null });
 
-type Source = HTMLVideoElement | HTMLCanvasElement | ImageBitmap;
+type Canvas = HTMLCanvasElement | OffscreenCanvas;
+type Context = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
-/** Converts MediaPipe output (normalised coords) into Lip Check frames, sampling inner-mouth colours from the image. */
+/** Converts MediaPipe output (normalised coords) into the lips Lip Check works with, sampling inner-mouth colours from the picture. */
 export class FrameAnalyzer {
-  private readonly canvas: HTMLCanvasElement;
-  private readonly ctx: CanvasRenderingContext2D | null;
+  private readonly ctx: Context | null;
 
-  constructor() {
-    this.canvas = document.createElement('canvas');
-    this.ctx = this.canvas.getContext('2d', { willReadFrequently: true });
+  /** `canvas` is where the mouth is sampled: any spare one, on the page or in a worker. */
+  constructor(canvas: Canvas) {
+    this.ctx = canvas.getContext('2d', { willReadFrequently: true }) as Context | null;
   }
 
-  analyze(source: Source, width: number, height: number, result: FaceLandmarkerResult, t: number, level: number): TrackedFrame {
+  analyze(source: CanvasImageSource, width: number, height: number, result: FaceLandmarkerResult): Face {
     const landmarks = result.faceLandmarks[0];
-    if (!landmarks || width <= 0 || height <= 0) return { t, level, features: null, points: null };
+    if (!landmarks || width <= 0 || height <= 0) return NO_FACE;
     const points: Point[] = landmarks.map((l) => ({ x: l.x * width, y: l.y * height, z: l.z * width }));
     const blend: Blendshapes = Object.fromEntries(
       (result.faceBlendshapes[0]?.categories ?? []).map((c) => [c.categoryName, c.score]),
     );
-    const features = extractFeatures(points, blend, this.sampleColor(source, points));
-    return { t, level, features, points };
+    return { features: extractFeatures(points, blend, this.sampleColor(source, points)), points };
   }
 
-  private sampleColor(source: Source, points: readonly Point[]): ColorStats {
+  private sampleColor(source: CanvasImageSource, points: readonly Point[]): ColorStats {
     const ring = INNER_LIP_RING.map((i) => points[i]).filter((p): p is Point => p !== undefined);
     if (!this.ctx || ring.length < 3) return NO_COLOR;
     const xs = ring.map((p) => p.x);
@@ -44,8 +44,8 @@ export class FrameAnalyzer {
     const scale = COLOR_SAMPLE_WIDTH / bw;
     const cw = COLOR_SAMPLE_WIDTH;
     const ch = Math.max(1, Math.round(bh * scale));
-    this.canvas.width = cw;
-    this.canvas.height = ch;
+    this.ctx.canvas.width = cw;
+    this.ctx.canvas.height = ch;
     this.ctx.drawImage(source, x0, y0, bw, bh, 0, 0, cw, ch);
     const polygon = ring.map((p) => ({ x: (p.x - x0) * scale, y: (p.y - y0) * scale }));
     return mouthColorStats(this.ctx.getImageData(0, 0, cw, ch), polygon);

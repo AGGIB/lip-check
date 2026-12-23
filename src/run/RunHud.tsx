@@ -2,6 +2,7 @@ import { CloseIcon } from '../components/icons';
 import { useI18n } from '../i18n/I18n';
 import type { Challenge } from '../share/challenge';
 import { pointsSoFar, type Outcome, type RunState } from './runState';
+import { useCount } from './useCount';
 
 interface RunHudProps {
   /** Null before the run: only the way out is there. */
@@ -18,6 +19,12 @@ function lightOf(tries: readonly Outcome[], i: number, { index, phase }: RunStat
   const [first] = tries;
   if (first?.kind === 'fly') return 'caught';
   return tries.some((t) => t.kind === 'fly' || t.kind === 'clip') ? 'late' : 'lost';
+}
+
+/** The new number lands with a bounce, and counts up to itself on the way. */
+function Points({ value }: { readonly value: number }) {
+  const shown = useCount(value);
+  return <span key={value}>{shown}</span>;
 }
 
 /** The way out, a light for every word, and the points on their way to a hundred. */
@@ -40,7 +47,7 @@ export function RunHud({ state, challenge, onExit }: RunHudProps) {
         ))}
       </ol>
       <p className="hud__points" aria-label={t('run.points', { n: points })}>
-        <span key={points}>{points}</span>
+        <Points value={points} />
         {challenge ? <small>{t('run.rival', { name: challenge.name || t('intro.friend'), score: challenge.score })}</small> : null}
       </p>
     </header>

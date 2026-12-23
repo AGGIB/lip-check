@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { fakeCamera, onlyRealTaps, trackStates } from './fakeCamera';
+import { WORKER } from './graphics';
 import { playWithVoiceOnly } from './voiceOnly';
 
 /** What happens on phones and never on a desk: old systems, links opened inside other apps, a locked screen. */
@@ -62,7 +63,7 @@ test('fills the screen with the camera while lip tracking is still loading', asy
 test('starts the camera without the graphics when they take too long to get ready', async ({ page }) => {
   await page.addInitScript(fakeCamera, {});
   let stuck = 0;
-  await page.route('**/gpuWarmUp.worker-*.js', () => void (stuck += 1)); // never arrives
+  await page.route(WORKER, () => void (stuck += 1)); // never arrives
   await page.goto('/#/test/en');
   await page.getByRole('button', CAMERA).click();
   await expect(page.getByTestId('cat-says')).toHaveText('Солнце просыпается');

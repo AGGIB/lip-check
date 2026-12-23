@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
-import { pruneTake, RECORDING, shouldStopRecording, type RecordedTake } from './takeRecorder';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { MOUTH_CORNER_LEFT, MOUTH_CORNER_RIGHT } from '../lips/landmarks';
+import type { Point } from '../lips/types';
+import { pruneTake, RECORDING, shouldStopRecording, TakeRecorder, type RecordedTake } from './takeRecorder';
+import { fakePicture } from './testing/fakeEngine';
 
 const frames = (levels: readonly number[], fps = 30) => levels.map((level, i) => ({ t: (i * 1000) / fps, level }));
 
@@ -45,5 +48,33 @@ describe('pruneTake', () => {
     expect(pruned.frames.map((f) => f.crop !== null)).toEqual([false, false, true, true, false, false]);
     expect([...closed].sort()).toEqual([0, 1, 4, 5]);
     expect(take.frames[0]?.crop).not.toBeNull();
+  });
+});
+
+describe('TakeRecorder', () => {
+  afterEach(() => void vi.unstubAllGlobals());
+
+  /** Lips in the middle of a 720 × 1280 picture. */
+  const lips: readonly Point[] = Array.from({ length: 478 }, (_, i) => ({
+    x: i === MOUTH_CORNER_RIGHT ? 310 : i === MOUTH_CORNER_LEFT ? 410 : 360,
+    y: 640,
+  }));
+
+  it('cuts the close-up out of the very picture the points were found in, while that is still there', async () => {
+    const crop = { close: vi.fn() } as unknown as ImageBitmap;
+    const picture = fakePicture();
+    const cut = vi.fn(async (..._: unknown[]) => {
+      expect(picture.close).not.toHaveBeenCalled();
+      return crop;
+    });
+    vi.stubGlobal('createImageBitmap', cut);
+    const recorder = new TakeRecorder();
+    recorder.begin(0);
+    recorder.push({ t: 1, level: 0, features: null, points: lips }, picture);
+    picture.close(); // what the tracker does when its listeners return
+    const take = await recorder.finish();
+    expect(take.frames[0]).toMatchObject({ crop, cropBox: { x: 240, y: 560, w: 240, h: 160 } });
+    expect(cut).toHaveBeenCalledTimes(1);
+    expect(cut.mock.calls[0]?.slice(0, 5)).toEqual([picture.source, 240, 560, 240, 160]);
   });
 });

@@ -5,8 +5,12 @@ export interface Picture {
   readonly fileName: string;
   /** Fonts and images it is made of. */
   readonly load: () => Promise<void>;
+  /** All of them are here already: it can be drawn in the very frame it appears in. */
+  readonly isReady?: () => boolean;
   /** `reveal` runs from 0 to 1; 1 is the finished picture. */
   readonly draw: (ctx: CanvasRenderingContext2D, reveal: number) => void;
+  /** Paints ahead whatever stays the same from frame to frame, in small steps. The frames after that cost next to nothing. */
+  readonly rehearse?: () => Promise<void>;
 }
 
 /** The finished picture as a PNG, made on the device. */

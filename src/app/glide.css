@@ -1,0 +1,198 @@
+/*
+ * One screen gives way to the next, see glide.ts. The parts have names only for as long as it takes.
+ * All of it but the way into the frame is transforms and opacity: the page is busy with the new screen, the browser
+ * moves these alone.
+ */
+:root {
+  --glide-ms: 400ms;
+  --glide-ease: cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  --glide-away: translateY(100%);
+  /* The corners of the device on a desk: a moving part is not cut by the frame around it */
+  --frame: 0px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-glide='curtain'] :is(.home__stage, .dawn, .run:not([aria-busy])),
+  :root[data-glide='frame'] :is(.run, .final--run .card__canvas) {
+    view-transition-name: stage;
+  }
+
+  :root[data-glide='curtain'] :is(.home__sheet, .perm__sheet) {
+    view-transition-name: sheet;
+  }
+
+  :root[data-glide] .topbar {
+    view-transition-name: bar;
+  }
+
+  /*
+   * A question or a trouble in front of a run that waits: the run is not what is on show. With a name it would be taken
+   * out of the old picture and drawn over what is. This rule is as strong as the two above and comes later.
+   */
+  :root[data-glide] .run:has(~ .run__question, ~ .run__trouble) {
+    view-transition-name: none;
+  }
+}
+
+/*
+ * The stage grows or shrinks at its lower edge. Both worlds move together, and the old one fades on top of the new one,
+ * laid over it so that the road under the cat is one road: see glide.ts.
+ */
+.home__stage {
+  --sky-top: #fff6de;
+}
+
+.dawn {
+  --sky-top: #b9b3ea;
+}
+
+:root[data-glide='curtain']::view-transition-group(stage) {
+  clip-path: inset(0 0 min(0px, -1 * var(--glide-from)) 0 round var(--frame));
+  background: var(--glide-ground, #fff6de);
+  animation-duration: var(--glide-ms);
+  animation-timing-function: var(--glide-ease);
+}
+
+:root[data-glide='curtain']::view-transition-image-pair(stage) {
+  animation: glide-ground var(--glide-ms) var(--glide-ease) both;
+}
+
+:root[data-glide='curtain']::view-transition-old(stage),
+:root[data-glide='curtain']::view-transition-new(stage) {
+  inset-block: auto 0;
+  inline-size: auto;
+  mix-blend-mode: normal;
+  animation: none;
+}
+
+/* A stage that comes from nowhere, out of a trouble with the run, is not there at once over the old screen */
+:root[data-glide='curtain']::view-transition-new(stage):only-child {
+  animation: glide-show 240ms ease-out both;
+}
+
+/* The shadow is more of its sky: a small stage that comes down would show its upper edge */
+:root[data-glide='curtain']::view-transition-old(stage) {
+  inset-block-end: calc(-1 * var(--glide-sink));
+  z-index: 1;
+  box-shadow: 0 -20rem 0 var(--glide-sky);
+  animation: glide-fade 240ms ease-out both;
+}
+
+::view-transition-group(sheet) {
+  clip-path: inset(0 round 0 0 var(--frame) var(--frame));
+  animation-duration: var(--glide-ms);
+  animation-timing-function: var(--glide-ease);
+}
+
+/* Two sheets, or two screens that have nothing in common: the next one is laid over the last, or their words would mix */
+:root[data-glide='fade']::view-transition-old(root),
+::view-transition-old(sheet) {
+  mix-blend-mode: normal;
+  animation: glide-fade 100ms 150ms both;
+}
+
+:root[data-glide='fade']::view-transition-new(root),
+::view-transition-new(sheet) {
+  mix-blend-mode: normal;
+  animation: glide-show 150ms ease-out both;
+}
+
+::view-transition-old(sheet):only-child {
+  animation: glide-away var(--glide-ms) var(--glide-ease) both;
+}
+
+::view-transition-new(sheet):only-child {
+  animation: glide-back var(--glide-ms) var(--glide-ease) both;
+}
+
+/* The run becomes a picture */
+:root[data-glide='frame']::view-transition-group(stage) {
+  animation-duration: var(--glide-ms);
+  animation-timing-function: var(--glide-ease);
+}
+
+/* Two sets of keyframes and no `reverse`: the two pictures inside would inherit it, and fade the wrong way round */
+:root[data-glide='frame']::view-transition-image-pair(stage) {
+  overflow: clip;
+  animation: glide-out-of-card var(--glide-ms) var(--glide-ease) both;
+}
+
+:root[data-glide='frame']:has(.final--run)::view-transition-image-pair(stage) {
+  animation-name: glide-into-card;
+}
+
+:root[data-glide='frame']::view-transition-old(stage),
+:root[data-glide='frame']::view-transition-new(stage) {
+  block-size: 100%;
+  object-fit: cover;
+  object-position: 50% 100%;
+}
+
+@keyframes glide-ground {
+  from {
+    transform: translateY(var(--glide-from));
+  }
+}
+
+@keyframes glide-away {
+  to {
+    transform: var(--glide-away);
+  }
+}
+
+@keyframes glide-back {
+  from {
+    transform: var(--glide-away);
+  }
+}
+
+@keyframes glide-fade {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes glide-show {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes glide-into-card {
+  from {
+    border-radius: var(--frame);
+  }
+  to {
+    border-radius: 22px;
+  }
+}
+
+@keyframes glide-out-of-card {
+  from {
+    border-radius: 22px;
+  }
+  to {
+    border-radius: var(--frame);
+  }
+}
+
+@media (min-width: 640px) {
+  :root {
+    --frame: 44px;
+  }
+}
+
+/* A phone held sideways: no device around it, the sheet stands on the right, and the stage goes to the middle or back */
+@media (orientation: landscape) and (max-height: 480px) {
+  :root {
+    --glide-away: translateX(100%);
+    --frame: 0px;
+  }
+}
+
+/* An upright one: it only grows or shrinks, which the browser shows without laying anything out */
+@media not all and (orientation: landscape) and (max-height: 480px) {
+  :root[data-glide='curtain']::view-transition-group(stage) {
+    animation: none;
+  }
+}

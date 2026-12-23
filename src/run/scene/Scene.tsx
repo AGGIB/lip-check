@@ -63,15 +63,18 @@ export function Scene({ designHeight, obstacle, sign, sound, outfits, light, sun
   useLayoutEffect(() => {
     const root = rootRef.current;
     if (!root) return undefined;
+    const motion = new SceneMotion(root);
     const fit = (): void => {
       const { clientWidth: width, clientHeight: height } = root;
+      if (width === 0) return;
       const k = Math.max(width / WORLD_WIDTH, Math.min(MAX_SCALE, width / DESIGN_WIDTH, height / designHeight));
       root.style.setProperty('--k', k.toFixed(4));
+      root.style.setProperty('--view', `${Math.ceil(width / k)}px`);
+      motion.fit(width / k);
     };
     fit();
     const observer = new ResizeObserver(fit);
     observer.observe(root);
-    const motion = new SceneMotion(root);
     onMotionRef.current(motion);
     return () => {
       observer.disconnect();
@@ -84,7 +87,7 @@ export function Scene({ designHeight, obstacle, sign, sound, outfits, light, sun
     <div ref={rootRef} className={`scene ${className}`} data-light={light} data-pose="idle" data-mood="open">
       <div className="scene__camera" data-part="camera">
         <div className="scene__sky" />
-        <div className="strip strip--clouds" data-strip="clouds" />
+        <div className="strip strip--clouds" />
         {sun}
         <div className="scene__world">
           {STRIPS.map((name) => (

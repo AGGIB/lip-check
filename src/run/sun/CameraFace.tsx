@@ -15,26 +15,43 @@ interface CameraFaceProps {
 }
 
 const MAX_DPR = 2;
+const LINES = scaleStyle({ ...LIVE_STYLE, lines: 3 }, 0.8);
 
 /** The learner in the sun: the camera follows the face, thin lines show that the lips are being read. */
 export function CameraFace({ session, baseline, motion }: CameraFaceProps) {
   const { tracker, video, attachVideo } = session;
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  /** Width of the sun on screen. */
+  const sun = useRef(0);
   const latest = useLatest({ baseline, motion });
 
+  // Sizes change when the phone is turned, not from frame to frame: asking for them on every frame would cost a layout.
   // Before the first tracked frame, and without tracking at all, the plain picture fills the sun.
   useEffect(() => {
-    if (!video) return undefined;
+    const canvas = canvasRef.current;
+    if (!video || !canvas) return undefined;
     const place = (): void => {
-      const size = video.parentElement?.clientWidth ?? 0;
-      if (!video.videoWidth || size === 0) return;
-      video.style.width = `${video.videoWidth}px`;
-      video.style.height = `${video.videoHeight}px`;
-      video.style.transform = sunTransform(coverView({ w: video.videoWidth, h: video.videoHeight }, size), size);
+      const { videoWidth: w, videoHeight: h } = video;
+      const size = sun.current;
+      if (!w || size === 0) return;
+      video.style.width = `${w}px`;
+      video.style.height = `${h}px`;
+      video.style.transform = sunTransform(coverView({ w, h }, size), size);
     };
-    place();
+    const observer = new ResizeObserver(([entry]) => {
+      sun.current = entry?.contentRect.width ?? 0;
+      const px = Math.round(sun.current * Math.min(window.devicePixelRatio || 1, MAX_DPR));
+      [canvas.width, canvas.height] = [px, px];
+      place();
+    });
+    observer.observe(canvas);
     video.addEventListener('loadedmetadata', place);
-    return () => video.removeEventListener('loadedmetadata', place);
+    video.addEventListener('resize', place);
+    return () => {
+      observer.disconnect();
+      video.removeEventListener('loadedmetadata', place);
+      video.removeEventListener('resize', place);
+    };
   }, [video]);
 
   useEffect(() => {
@@ -42,24 +59,19 @@ export function CameraFace({ session, baseline, motion }: CameraFaceProps) {
     const ctx = canvas?.getContext('2d');
     if (!tracker || !video || !canvas || !ctx) return undefined;
     let view: SunView | null = null;
-    return tracker.subscribe((frame) => {
-      const size = canvas.clientWidth;
-      if (size === 0 || !video.videoWidth) return;
-      const source = { w: video.videoWidth, h: video.videoHeight };
-      if (frame.points || !view) view = easeSun(view, faceView(frame.points, source, size));
-      video.style.width = `${source.w}px`;
-      video.style.height = `${source.h}px`;
+    return tracker.subscribe(({ points, features }, { width, height }) => {
+      const size = sun.current;
+      if (size === 0) return;
+      if (points || !view) view = easeSun(view, faceView(points, { w: width, h: height }, size));
       video.style.transform = sunTransform(view, size);
 
-      const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
-      const px = Math.round(size * dpr);
-      if (canvas.width !== px) [canvas.width, canvas.height] = [px, px];
+      const dpr = canvas.width / size;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, size, size);
+      if (!points) return;
+      drawLipOverlay(ctx, points, LINES, sunMap(view, size));
       const { baseline: rest, motion: cat } = latest.current;
-      if (!frame.points) return;
-      drawLipOverlay(ctx, frame.points, scaleStyle({ ...LIVE_STYLE, lines: 3 }, 0.8), sunMap(view, size));
-      if (frame.features) cat?.face(mouthOf(frame.features, rest), headTilt(frame.points), eyesShut(frame.points));
+      if (features) cat?.face(mouthOf(features, rest), headTilt(points), eyesShut(points));
     });
   }, [tracker, video, latest]);
 

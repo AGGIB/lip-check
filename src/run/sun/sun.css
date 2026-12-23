@@ -26,6 +26,14 @@
   inset: -50%;
   width: 200%;
   height: 200%;
+  animation: sun-turn 163s linear infinite;
+  will-change: transform;
+}
+
+@keyframes sun-turn {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .sun__disc {

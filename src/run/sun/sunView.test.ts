@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import type { Point } from '../../lips/types';
-import { coverView, eyesShut, faceView, headTilt, rays, sunTransform } from './sunView';
+import { coverView, easeRay, eyesShut, faceView, headTilt, rays, sunTransform } from './sunView';
 
 const video = { w: 1280, h: 720 };
 
@@ -70,5 +70,22 @@ describe('rays', () => {
     expect(Math.min(...loud)).toBeGreaterThan(0.5);
     const voice = rays(Array.from({ length: 24 }, (_, i) => i / 24), 28);
     expect(voice[3]).toBeCloseTo(voice[25]!);
+  });
+});
+
+describe('a ray of the sun', () => {
+  test('is as long after two short frames as after a long one', () => {
+    expect(easeRay(easeRay(0, 1, 16), 1, 16)).toBeCloseTo(easeRay(0, 1, 32));
+    expect(easeRay(easeRay(1, 0, 16), 0, 16)).toBeCloseTo(easeRay(1, 0, 32));
+  });
+
+  test('shoots out faster than it comes back', () => {
+    expect(easeRay(0, 1, 33)).toBeGreaterThan(0.6);
+    expect(easeRay(1, 0, 33)).toBeGreaterThan(0.7);
+  });
+
+  test('comes to rest, so that nothing has to be drawn in the quiet', () => {
+    const quiet = Array.from({ length: 60 }).reduce<number>((v) => easeRay(v, 0, 16), 1);
+    expect(quiet).toBe(0);
   });
 });

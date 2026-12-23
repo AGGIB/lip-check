@@ -21,6 +21,16 @@ function Picture({ name, part }: { readonly name: string; readonly part: CatPart
   return <img className={`cat__part cat__${name}`} src={part.file} style={place(part)} alt="" draggable={false} />;
 }
 
+/** A limb plays its pose inside a joint; the joint passes it on from one pose to the next, see joints.ts. */
+function Limb({ name, part }: { readonly name: string; readonly part: CatPart }) {
+  const { transformOrigin, ...box } = place(part);
+  return (
+    <span className="cat__part" style={{ ...box, transformOrigin }} data-joint>
+      <img className={`cat__limb cat__${name}`} src={part.file} style={{ transformOrigin }} alt="" draggable={false} />
+    </span>
+  );
+}
+
 /** Trophies in the frame they were placed in. */
 function Trophies({ things, frame }: { readonly things: readonly (Placed | undefined)[]; readonly frame: Size }) {
   return (
@@ -83,27 +93,30 @@ export function SulkingCat({ outfits }: { readonly outfits: readonly ObstacleId[
 
 /** Every limb is a layer of its own: the browser can then animate them without the busy main thread. */
 export const Cat = memo(function Cat({ outfits }: { readonly outfits: readonly ObstacleId[] }) {
-  const { 'arm-front': armFront, ...rest } = LIMBS;
+  const { body, 'arm-front': armFront, ...behind } = LIMBS;
   return (
-    <div className="cat" data-part="cat">
+    <div className="cat">
       <div className="cat__shadow" data-part="shadow" />
       <div className="cat__lift" data-part="lift">
         <div className="cat__spin" data-part="spin">
           <div className="cat__squash" data-part="squash">
             <div className="cat__crouch">
-              <div className="cat__puppet">
-                <div className="cat__trunk" style={{ transformOrigin: `${percent(NECK[0], CAT_BOX.w)} ${percent(NECK[1], CAT_BOX.h)}` }}>
-                  {Object.entries(rest).map(([name, part]) => (
-                    <Picture key={name} name={name} part={part} />
-                  ))}
-                  <div className="cat__part" style={within(CAT_BOX, LIMBS.body)}>
-                    <Trophies things={outfits.map((id) => TROPHIES[id].body)} frame={LIMBS.body} />
+              <div className="cat__whole" data-joint>
+                <div className="cat__puppet">
+                  <div className="cat__trunk" style={{ transformOrigin: `${percent(NECK[0], CAT_BOX.w)} ${percent(NECK[1], CAT_BOX.h)}` }}>
+                    {Object.entries(behind).map(([name, part]) => (
+                      <Limb key={name} name={name} part={part} />
+                    ))}
+                    <Picture name="body" part={body} />
+                    <div className="cat__part" style={within(CAT_BOX, body)}>
+                      <Trophies things={outfits.map((id) => TROPHIES[id].body)} frame={body} />
+                    </div>
+                    <Limb name="arm-front" part={armFront} />
                   </div>
-                  <Picture name="arm-front" part={armFront} />
-                </div>
-                <div className="cat__part cat__head" style={place(HEAD)} data-part="head">
-                  <Face />
-                  <Trophies things={onHead(outfits)} frame={HEAD} />
+                  <div className="cat__part cat__head" style={place(HEAD)} data-part="head">
+                    <Face />
+                    <Trophies things={onHead(outfits)} frame={HEAD} />
+                  </div>
                 </div>
               </div>
               <div className="cat__sitting" style={within(CAT_BOX, SULKING)}>

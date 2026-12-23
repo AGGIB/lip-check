@@ -3,23 +3,40 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#FF6A13" />
+    <meta name="theme-color" content="#fff6de" />
     <!-- A test-assignment demo: reachable by link, kept out of search engines. -->
     <meta name="robots" content="noindex, nofollow" />
-    <meta name="description" content="Скажи 3 слова на камеру. AI послушает звук, посмотрит на губы и покажет твой акцент в английском или испанском." />
+    <meta name="description" content="Голосовая игра про английский акцент. Скажешь слово чисто, и кот перелетит. Скажешь с акцентом, и он врежется." />
     <!-- What a messenger shows next to a challenge link. The picture needs a full address: change it with the domain. -->
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="Твой акцент видно по губам" />
-    <meta property="og:description" content="Скажи 3 слова на камеру и получи карточку со своим отпечатком губ. Английский и испанский, 30 секунд." />
-    <meta property="og:image" content="https://lip-check.vercel.app/link-preview.png" />
+    <meta property="og:title" content="Спаси кота от своего акцента" />
+    <meta property="og:description" content="Скажешь чисто, и кот перелетит. Скажешь с акцентом, и он врежется. 9 слов, меньше минуты." />
+    <meta property="og:image" content="https://lip-check.vercel.app/link-preview.jpg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23FF6A13'/%3E%3Cpath d='M7 15c3-4 6-3 9-1 3-2 6-3 9 1-3 5-15 5-18 0z' fill='%231C1612'/%3E%3C/svg%3E" />
     <title>Lip Check от Oki</title>
+    <link rel="preload" as="font" type="font/woff2" href="/src/styles/fonts/unbounded-core.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="/src/styles/fonts/onest-core.woff2" crossorigin />
+    <!-- The home sheet as high as this phone laid it out the last time (src/app/shellSheet.ts). The CSP allows it by its hash. -->
+    <script>
+      try {
+        var note = (localStorage.getItem('lipcheck.sheet') || '').split(':');
+        if (+note[0] === innerWidth && +note[1] > 0 && location.hash.length < 3) document.documentElement.style.setProperty('--shell-sheet', +note[1] + 'px');
+      } catch (e) {}
+    </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- The home screen before its code is here: src/styles/first-view.css. The id is the link to the run. -->
+      <div class="device shell" id="/test/en" aria-hidden="true">
+        <div class="home">
+          <div class="home__stage"></div>
+          <div class="home__sheet"></div>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

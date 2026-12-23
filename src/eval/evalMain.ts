@@ -55,16 +55,15 @@ async function extract(url: string, fps: number, withPoints: boolean): Promise<E
   await waitFor(video, 'loadeddata');
   // VIDEO mode keeps tracking state between frames, so every clip gets a fresh landmarker.
   const landmarker = await createFaceLandmarker();
-  const analyzer = new FrameAnalyzer();
+  const analyzer = new FrameAnalyzer(document.createElement('canvas'));
   const count = Math.floor(video.duration * fps + 1e-6);
   const frames: EvalFrame[] = [];
   try {
     for (let i = 0; i < count; i += 1) {
       await seek(video, (i + 0.5) / fps); // middle of frame i: no ambiguity at frame boundaries
       const t = (i * 1000) / fps;
-      const result = landmarker.detectForVideo(video, t + 1);
-      const frame = analyzer.analyze(video, video.videoWidth, video.videoHeight, result, t, 0);
-      frames.push({ t, features: frame.features, points: withPoints && frame.points ? pack(frame.points) : null });
+      const { features, points } = analyzer.analyze(video, video.videoWidth, video.videoHeight, landmarker.detectForVideo(video, t + 1));
+      frames.push({ t, features, points: withPoints && points ? pack(points) : null });
     }
   } finally {
     landmarker.close();

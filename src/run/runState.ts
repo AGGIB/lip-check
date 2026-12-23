@@ -17,7 +17,7 @@ export interface RunState {
   readonly tries: readonly (readonly Outcome[])[];
   /** Tries at this word that could not be understood. */
   readonly misses: number;
-  /** What the stage is playing right now. */
+  /** What the stage is playing right now. After the last word it stays: the report grows out of that picture. */
   readonly outcome: Outcome | null;
   readonly combo: number;
   readonly bestCombo: number;
@@ -94,7 +94,7 @@ function wordIsOver({ outcome, tries, misses, index }: RunState): boolean {
 function next(state: RunState): RunState {
   const fresh = { ...state, outcome: null, round: state.round + 1 } as const;
   if (!wordIsOver(state)) return { ...fresh, phase: 'approach' };
-  if (state.index + 1 >= state.tries.length) return { ...fresh, phase: 'done' };
+  if (state.index + 1 >= state.tries.length) return { ...state, phase: 'done' };
   return { ...fresh, phase: 'approach', index: state.index + 1, misses: 0 };
 }
 

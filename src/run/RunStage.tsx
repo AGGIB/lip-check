@@ -31,7 +31,7 @@ interface RunStageProps {
   readonly session: LipSession;
   readonly voice: SoundModel | null;
   readonly challenge: Challenge | null;
-  /** The browser is asking about the camera right now. */
+  /** The browser is asking about the camera right now, or will in a moment. */
   readonly asking: boolean;
   /** Sound is coming in. */
   readonly awake: boolean;
@@ -106,7 +106,7 @@ export function RunStage({ words, session, voice, challenge, asking, awake, onRe
     if (done) finish.current();
   }, [done, finish]);
 
-  const caption = (): Caption | null => {
+  const caption = (): Caption => {
     if (asking) return { key: 'run.ask', tone: 'plain' };
     if (deaf) return { key: 'run.noMic', tone: 'bad', tip: 'run.noMicTip' };
     if (!ready) return { key: 'run.wake', tone: 'plain' }; // in the middle of the run, too: nobody would hear the word
@@ -133,7 +133,7 @@ export function RunStage({ words, session, voice, challenge, asking, awake, onRe
       onMotion={setMotion}
     >
       <RunHud state={part === 'run' ? state : null} challenge={challenge} onExit={onExit} />
-      {part === 'run' && !done ? <WordSign key={state.index} drill={drill} said={state.phase === 'air'} tone={tone} result={state.outcome?.result ?? null} /> : null}
+      {part === 'run' ? <WordSign index={state.index} drill={drill} said={state.phase === 'air'} tone={tone} result={state.outcome?.result ?? null} /> : null}
       <CaptionBubble caption={caption()} word={ready && part === 'run' && state.phase === 'approach' ? drill.word : null}>
         {loading && percent < 100 ? (
           <progress className="says__load" max={100} value={percent} aria-label={t('cal.downloading')} />

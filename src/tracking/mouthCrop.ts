@@ -1,5 +1,6 @@
 import { MOUTH_CORNER_LEFT, MOUTH_CORNER_RIGHT } from '../lips/landmarks';
 import type { Point } from '../lips/types';
+import type { Picture } from './faceEngine';
 
 export interface CropBox {
   readonly x: number;
@@ -44,9 +45,9 @@ export function toCropSpace(p: Point, box: CropBox): Point {
   return { x: ((p.x - box.x) / box.w) * CROP_SIZE.w, y: ((p.y - box.y) / box.h) * CROP_SIZE.h };
 }
 
-export async function captureCrop(video: HTMLVideoElement, box: CropBox): Promise<ImageBitmap | null> {
+export async function captureCrop({ source }: Picture, box: CropBox): Promise<ImageBitmap | null> {
   try {
-    return await createImageBitmap(video, box.x, box.y, box.w, box.h, {
+    return await createImageBitmap(source, box.x, box.y, box.w, box.h, {
       resizeWidth: CROP_SIZE.w,
       resizeHeight: CROP_SIZE.h,
       resizeQuality: 'medium',

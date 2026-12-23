@@ -88,6 +88,10 @@ describe('the whole run', () => {
     expect(play([...say(good), ...say(good), ...say(good)]).phase).toBe('done');
   });
 
+  test('leaves the stage as it was after the last word, for the report grows out of that picture', () => {
+    expect(play([...say(good), ...say(good), ...say(almost)]).outcome).toEqual({ kind: 'clip', result: almost });
+  });
+
   test('counts clean words in a row', () => {
     const run = play([...say(good), ...say(good), ...say(wrong), ...say(good)]);
     expect([run.combo, run.bestCombo]).toEqual([1, 2]);

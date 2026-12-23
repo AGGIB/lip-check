@@ -81,3 +81,15 @@ export function rays(spectrum: readonly number[], count: number): readonly numbe
     return Math.min(1, value * 1.15);
   });
 }
+
+/** A ray shoots out at once and comes back slowly: the time it takes for two thirds of the way. */
+const OUT_MS = 34;
+const BACK_MS = 121;
+/** Closer than this it has arrived. */
+const ARRIVED = 0.004;
+
+/** The length of a ray `ms` later. The same on a phone that shows 60 frames a second and on one that shows 30. */
+export function easeRay(from: number, to: number, ms: number): number {
+  if (Math.abs(to - from) < ARRIVED) return to;
+  return to + (from - to) * Math.exp(-Math.max(0, ms) / (to > from ? OUT_MS : BACK_MS));
+}

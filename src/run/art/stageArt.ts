@@ -1,0 +1,20 @@
+import type { RunWord } from '../runWords';
+import { CAT_FILES, HEADS, LIMBS, SLEEPING, SULKING, SULKING_ARMS } from './catParts';
+import { trophyFiles } from './worn';
+
+const BANG = '/run/bang.webp';
+export const STRIP_FILES = ['clouds', 'mountains', 'hills', 'meadow', 'road'].map((name) => `/run/${name}.webp`);
+
+/** What the home screen shows first: the stage comes in when all of it is there, so nothing else belongs here. */
+export const HOME_ART: readonly string[] = [...STRIP_FILES, ...Object.values(LIMBS).map((part) => part.file), HEADS.happy, '/run/sink.webp'];
+
+/** What the demo on the home screen needs a moment later, in that order: he jumps, he lands, he runs into things. */
+export const DEMO_ART: readonly string[] = [HEADS.brave, HEADS.blank, HEADS.scared, BANG, SULKING.file, '/run/vest.webp', ...trophyFiles('sink'), ...trophyFiles('vest'), SULKING_ARMS];
+
+/** The run before sunrise. */
+export const DAWN_ART: readonly string[] = [...STRIP_FILES, SLEEPING.file];
+
+/** Every picture of the run. */
+export const runArt = (words: readonly RunWord[]): readonly string[] => [
+  ...new Set([...STRIP_FILES, ...CAT_FILES, BANG, ...words.flatMap(({ obstacle }) => [`/run/${obstacle}.webp`, ...trophyFiles(obstacle)])]),
+];

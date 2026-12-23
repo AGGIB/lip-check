@@ -1,6 +1,7 @@
 import type { TakeFrame } from '../lips/onset';
 import type { Point } from '../lips/types';
 import type { TakeAudio } from '../judge/judgeWord';
+import type { Picture } from './faceEngine';
 import { captureCrop, mouthCropBox, type CropBox } from './mouthCrop';
 
 export const RECORDING = {
@@ -82,10 +83,11 @@ export class TakeRecorder {
     return this.startedAt !== null;
   }
 
-  push(frame: TrackedFrame, video: HTMLVideoElement): void {
-    const cropBox = frame.points ? mouthCropBox(frame.points, video.videoWidth, video.videoHeight, this.lastBox) : null;
+  /** `picture` is the one the points were found in: a live video may show a later moment by now. */
+  push(frame: TrackedFrame, picture: Picture): void {
+    const cropBox = frame.points ? mouthCropBox(frame.points, picture.width, picture.height, this.lastBox) : null;
     this.lastBox = cropBox ?? this.lastBox;
-    const pending: PendingFrame = { frame, cropBox, crop: cropBox ? captureCrop(video, cropBox) : Promise.resolve(null) };
+    const pending: PendingFrame = { frame, cropBox, crop: cropBox ? captureCrop(picture, cropBox) : Promise.resolve(null) };
     if (this.startedAt !== null) {
       this.recording = [...this.recording, pending];
       return;

@@ -2,111 +2,145 @@ import type { Mood } from '../art/catParts';
 import { blendMouth, CLOSED_MOUTH, mouthPaths, type CatMouth } from '../catMouth';
 import type { OutcomeKind } from '../runState';
 import type { ObstacleId } from '../runWords';
+import { DEBRIS, scatter, type Bit } from './bits';
+import { jointsIn, swapPose } from './joints';
+import { faded, LOOK, REST, type Part } from './parts';
+import { clock, playFrom } from './play';
+import { arrive, change, halt, type Stretch } from './road';
+import { css, SMOOTH, valueAt, type Ease, type Step } from './track';
+import { World } from './World';
 
 /** Distances from the cat's middle to the middle of the obstacle. One unit is one pixel of a 390 px wide phone, see Scene. */
 const FAR = 440;
 const WAITING = 184;
 const TOUCHING = 132;
-const PASSED = -300;
-/** Units per second at pace 1. */
-const ROAD_SPEED = 100;
-const ARRIVE_MS = 1500;
+/** The obstacle comes no closer than this while he hangs in the air. */
+const CLOSEST = 106;
+/** The cat runs here, and an obstacle reaches this far to its left. */
+const CAT_X = 117;
+const OBSTACLE_LEFT = 75;
+
+/** Units per second. */
+const CRUISE = 105;
+const CREEP = 36;
 const LEAP_HEIGHT = 126;
+
+/** The first obstacle takes this long to come and stop. */
+const STOP_MS = 1500;
+/** From the voice until the obstacle is within reach. */
+const RUSH_MS = 330;
+/** Nobody has said a word and nobody says that it is over: he stops in front of the obstacle. */
+const BRAKE_MS = 200;
+/** From lying or sitting down to the lowest point of getting up. */
+const STOOP_MS = 100;
+/** The legs reach for the ground a little before he is there. */
+const REACH_MS = 70;
+/** Called away in the middle of a word: the world runs back this long, and the same obstacle comes once more. */
+const RETREAT_MS = 460;
 
 /** How long the stage needs to play each ending before the next approach. */
 export const SETTLE_MS: Readonly<Record<OutcomeKind, number>> = { fly: 980, clip: 1250, crash: 2100, again: 1150, late: 1700 };
 
-/** The word on the obstacle hangs a little askew. */
-const SIGN_AT = 'translateX(-50%) rotate(-3deg)';
+const UP: Ease = [0.16, 0.84, 0.3, 1];
+const DOWN: Ease = [0.5, 0, 0.9, 0.55];
+const BACK: Ease = [0.34, 1.56, 0.64, 1];
 
-const EASE_OUT = 'cubic-bezier(0.16, 0.84, 0.3, 1)';
-const EASE_IN = 'cubic-bezier(0.5, 0, 0.9, 0.55)';
-const BACK = 'cubic-bezier(0.34, 1.56, 0.64, 1)';
+const LANDING: readonly Step[] = [
+  { to: [1.22, 0.74], ms: 70 },
+  { to: [0.94, 1.08], ms: 100 },
+  { to: [1, 1], ms: 130 },
+];
+/** He treads the air until the verdict is there. */
+const HOVER: readonly Step[] = Array.from({ length: 8 }, (_, i) => ({ to: [-LEAP_HEIGHT - (i % 2 ? 1 : 8)], ms: 900 }));
 
 export type Pose = 'run' | 'idle' | 'sleep' | 'air' | 'dizzy';
-type Part = 'cat' | 'shadow' | 'lift' | 'spin' | 'squash' | 'head' | 'obstacle' | 'obstacle-body' | 'sign' | 'light' | 'camera' | 'bits' | 'cloud';
-const PARTS: readonly Part[] = ['cat', 'shadow', 'lift', 'spin', 'squash', 'head', 'obstacle', 'obstacle-body', 'sign', 'light', 'camera', 'bits', 'cloud'];
 
-/** What flies off an obstacle when the cat goes through it. */
-type Bit = 'star' | 'puff' | 'drop' | 'goo' | 'juice' | 'button' | 'sand' | 'scrap' | 'grape';
-const DEBRIS: Readonly<Record<ObstacleId, Bit>> = { sink: 'drop', vest: 'button', wet: 'drop', sick: 'goo', veal: 'juice', west: 'sand', tin: 'scrap', vine: 'grape', whale: 'drop' };
-
-const STRIP_SPEED: Readonly<Record<string, number>> = { clouds: 5, mountains: 9, hills: 34, meadow: 82, road: ROAD_SPEED };
-const STRIP_WIDTH = 760;
-
-const AT_REST: ReadonlySet<string> = new Set(['none', 'matrix(1, 0, 0, 1, 0, 0)']);
-
-interface Step {
-  readonly to: string;
-  readonly ms: number;
-  readonly ease?: string;
+interface Track {
+  readonly from: readonly number[];
+  readonly steps: readonly Step[];
+  readonly since: number;
+  readonly animation: Animation;
 }
 
-const y = (units: number): string => `translateY(${units}px)`;
-const turn = (deg: number): string => `rotate(${deg}deg)`;
-const size = (sx: number, sy: number): string => `scale(${sx}, ${sy})`;
+const lasting = (steps: readonly { readonly ms: number }[]): number => steps.reduce((sum, s) => sum + s.ms, 0);
 
 /**
- * Plays the run on the stage. Everything that moves is a transform on a layer of its own and runs on the compositor: face
- * tracking keeps the main thread busy for a part of every frame, and the cat must not stutter because of it.
+ * Plays the run on the stage. Everything that moves is a transform on a layer of its own, and every ending is written down
+ * in advance as a whole: the browser plays it alone. The page is busy listening and watching, and the cat must not stutter
+ * because of it.
  */
 export class SceneMotion {
   private readonly parts: Readonly<Record<Part, HTMLElement>>;
-  private readonly strips: readonly Animation[];
+  private readonly head: HTMLElement;
+  private readonly bits: HTMLElement;
+  private readonly joints: ReturnType<typeof jointsIn>;
   private readonly mouthParts: readonly (Element | null)[];
   private readonly calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  private readonly world: World;
+  private readonly tracks = new Map<Part, Track>();
   private timers: readonly number[] = [];
   private mouth: CatMouth = CLOSED_MOUTH;
+  private far = FAR;
+  private started = false;
+  /** The obstacle stands on the road in front of him, for everybody to see. */
+  private ahead = false;
 
   constructor(private readonly root: HTMLElement) {
-    this.parts = Object.fromEntries(PARTS.map((name) => [name, this.find(name)])) as Record<Part, HTMLElement>;
+    this.parts = Object.fromEntries((Object.keys(REST) as Part[]).map((name) => [name, this.find(name)])) as Record<Part, HTMLElement>;
+    this.head = this.find('head');
+    this.bits = this.find('bits');
+    this.joints = jointsIn(root);
     this.mouthParts = ['cavity', 'tongue', 'lip'].map((name) => root.querySelector(`[data-part="${name}"]`));
-    this.strips = [...root.querySelectorAll<HTMLElement>('[data-strip]')].flatMap((strip) => {
-      const speed = STRIP_SPEED[strip.dataset.strip ?? ''] ?? 0;
-      if (this.calm && strip.dataset.strip !== 'road') return [];
-      const move = strip.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-50%)' }], { duration: (STRIP_WIDTH / speed) * 1000, iterations: Infinity });
-      move.pause();
-      return [move];
-    });
+    const strips = [...root.querySelectorAll<HTMLElement>('[data-strip]')];
+    this.world = new World(this.calm ? strips.filter((s) => s.dataset.strip === 'road') : strips, this.find('obstacle'));
   }
 
   destroy(): void {
     this.stopTimers();
-    this.strips.forEach((strip) => strip.cancel());
-    PARTS.forEach((name) => this.parts[name].getAnimations().forEach((a) => a.cancel()));
-    this.parts.bits.replaceChildren();
+    this.world.destroy();
+    this.tracks.forEach(({ animation }) => animation.cancel());
+    this.tracks.clear();
+    this.bits.replaceChildren();
+  }
+
+  /** The stage shows `view` units of the world: a new obstacle comes from outside of it. */
+  fit(view: number): void {
+    this.far = Math.max(FAR, view - CAT_X + OBSTACLE_LEFT);
+    if (!this.started) this.world.go([], this.far);
   }
 
   /** The sun is up: he jumps to his feet. */
   wake(): void {
     this.stopTimers();
-    this.pose('idle');
     this.mood('open');
-    this.move('squash', [{ to: size(1.2, 0.7), ms: 90 }, { to: size(0.92, 1.14), ms: 150 }, { to: size(1, 1), ms: 170 }]);
-    this.move('lift', [{ to: y(0), ms: 80 }, { to: y(-42), ms: 170, ease: EASE_OUT }, { to: y(0), ms: 180, ease: EASE_IN }]);
-    this.later(430, () => this.burst('puff', 5, 0, -4, 70, 22));
+    this.getUp('idle');
+    this.play('lift', [{ to: [-44], ms: 180, ease: UP }, { to: [0], ms: 180, ease: DOWN }], STOOP_MS);
+    this.later(STOOP_MS + 360, () => this.dust(5));
   }
 
   /** An obstacle comes closer and reaches the cat after `ms`; with null it stops in front of him and waits. */
   approach(ms: number | null): void {
     this.stopTimers();
-    this.pose('run');
     this.mood('open');
-    this.parts.cat.style.opacity = '';
-    this.move('lift', [{ to: y(0), ms: 1 }]);
-    this.move('spin', [{ to: turn(0), ms: 1 }]);
-    this.move('obstacle-body', [{ to: 'none', ms: 1 }], 1);
-    this.move('sign', [{ to: SIGN_AT, ms: 1 }], 1);
-    this.move('light', [{ to: size(1, 1), ms: 1 }], 1);
-    const stop = ms === null ? WAITING : TOUCHING;
-    const time = ms ?? ARRIVE_MS;
-    this.setPace(((FAR - stop) * 1000) / time / ROAD_SPEED);
-    this.slide(stop, time, { from: FAR, ease: ms === null ? 'cubic-bezier(0.3, 0.5, 0.5, 1)' : 'linear' });
-    if (ms !== null) return;
-    this.later(time * 0.86, () => {
-      this.setPace(0);
-      this.pose('idle');
-    });
+    const once = !this.ahead || this.calm; // otherwise he was called away in the middle of a word
+    const stoop = this.getUp(once ? 'run' : 'idle');
+    this.comeDown();
+    this.reset('cloud');
+    (['obstacle-body', 'sign', 'light'] as const).forEach((part) => this.reset(part));
+    this.started = true;
+    this.ahead = true;
+
+    const { speed, distance } = this.world.now();
+    const back: readonly Stretch[] = once ? [] : [{ by: distance - this.far, ms: RETREAT_MS, from: speed, to: 0 }];
+    const before = stoop > 0 ? [change(0, 0, stoop)] : back;
+    const spent = lasting(before);
+    const total = ms ?? STOP_MS + spent;
+    const pace = spent > 0 ? 0 : speed;
+    const road = ms === null ? halt(pace, this.far - WAITING, total - spent) : arrive(pace, this.far - TOUCHING, total - spent);
+    const last = road.at(-1)!.to;
+    this.world.go([...before, ...road, change(last, 0, last === 0 ? 1 : BRAKE_MS)], once ? this.far : distance);
+    if (!once) this.later(RETREAT_MS, () => this.pose('run'));
+    this.later(ms === null ? total - REACH_MS : total + BRAKE_MS, () => this.pose('idle'));
   }
 
   /** The voice has started: up he goes, and the world holds its breath until the verdict. */
@@ -114,17 +148,23 @@ export class SceneMotion {
     this.stopTimers();
     this.pose('air');
     this.mood('wide');
-    this.move('squash', [{ to: size(1.14, 0.8), ms: 60 }, { to: size(0.9, 1.16), ms: 110 }, { to: size(1, 1), ms: 170 }]);
-    this.move('lift', [{ to: y(0), ms: 45 }, { to: y(-LEAP_HEIGHT), ms: 290, ease: EASE_OUT }, { to: y(-LEAP_HEIGHT - 8), ms: 900 }]);
-    this.shadow(0.55, 300);
-    this.slide(TOUCHING + 6, 330, { ease: EASE_OUT, closer: true });
-    this.dash(3.4, 300, 0.22);
-    this.burst('puff', 5, 0, -6, 60, 24);
+    this.play('squash', [{ to: [1.14, 0.8], ms: 60 }, { to: [0.9, 1.16], ms: 110 }, { to: [1, 1], ms: 170 }]);
+    this.play('lift', [{ to: [-LEAP_HEIGHT], ms: 290, ease: UP }, ...HOVER], 45);
+    this.play('shadow', [{ to: [0.55], ms: 300 }]);
+
+    const { speed, distance } = this.world.now();
+    const slowDown = change(speed, CREEP, RUSH_MS / 2);
+    const rush: Stretch = { by: distance - TOUCHING - 6, ms: RUSH_MS, from: speed, to: CREEP };
+    const first = rush.by > ((speed + CREEP) / 2) * (RUSH_MS / 1000) ? rush : slowDown;
+    const rest = Math.max(2, distance - first.by - CLOSEST);
+    this.world.go([first, change(CREEP, 0, (2000 * rest) / CREEP)]);
+    this.dust(5);
   }
 
   /** Plays how it ended. See SETTLE_MS for how long that takes. */
   settle(kind: OutcomeKind, obstacle: ObstacleId): void {
     this.stopTimers();
+    this.ahead = false;
     if (kind === 'fly') this.fly();
     else if (kind === 'clip') this.clip();
     else if (kind === 'crash') this.crash(obstacle);
@@ -133,7 +173,10 @@ export class SceneMotion {
   }
 
   pose(pose: Pose): void {
-    this.root.dataset.pose = pose;
+    if (this.root.dataset.pose === pose) return;
+    swapPose(this.joints, () => {
+      this.root.dataset.pose = pose;
+    });
   }
 
   mood(mood: Mood): void {
@@ -152,168 +195,190 @@ export class SceneMotion {
     [paths.cavity, paths.tongue, paths.lip].forEach((d, i) => this.mouthParts[i]?.setAttribute('d', d));
     // On the root only when it changes, and the tilt on the head: a change up there restyles the whole stage.
     if (this.root.dataset.blink !== String(eyesShut)) this.root.dataset.blink = String(eyesShut);
-    this.parts.head.style.setProperty('--tilt', `${Math.max(-16, Math.min(16, tilt)).toFixed(1)}deg`);
+    this.head.style.transform = `rotate(${Math.max(-16, Math.min(16, tilt)).toFixed(1)}deg)`;
   }
 
+  /** Through the light, a somersault, and on the ground again at 540 ms. */
   private fly(): void {
+    const ground = 540;
     this.mood('happy');
-    this.move('lift', [{ to: y(-LEAP_HEIGHT - 26), ms: 150, ease: EASE_OUT }, { to: y(0), ms: 390, ease: EASE_IN }]);
-    this.move('light', [{ to: size(1.7, 1.7), ms: 130, ease: EASE_OUT }, { to: size(0.2, 0.2), ms: 160, ease: EASE_IN }], 0);
-    if (!this.calm) this.move('spin', [{ to: turn(360), ms: 500, ease: 'cubic-bezier(0.35, 0.1, 0.4, 1)' }]);
-    this.slide(PASSED, 520, { ease: 'cubic-bezier(0.3, 0.2, 0.8, 1)' });
-    this.dash(4.2, 470, 1);
-    this.burst('star', 9, 20, -170, 130, 40);
-    this.later(540, () => this.touchDown());
+    this.play('lift', [{ to: [-LEAP_HEIGHT - 26], ms: 150, ease: UP }, { to: [0], ms: ground - 150, ease: DOWN }]);
+    if (!this.calm) this.play('spin', [{ to: [360], ms: 500, ease: [0.35, 0.1, 0.4, 1] }]);
+    this.play('light', [{ to: [-4, 1.6, 1], ms: 110, ease: UP }, { to: [-14, 0.2, 0], ms: 170, ease: DOWN }]);
+    this.pass([change(this.world.now().speed, 760, 200), change(760, 420, ground - 200), change(420, CRUISE, 360)]);
+    this.burst('star', 9, 20, -170, 130, 40, 0.3);
+    this.touchDown(ground);
   }
 
+  /** His belly grazes it at 200 ms, he bounces off and lands behind it. */
   private clip(): void {
+    const [hit, ground] = [200, 680];
+    const { speed, distance } = this.world.now();
+    const by = distance - 40;
     this.mood('hurt');
-    this.move('lift', [{ to: y(-96), ms: 170, ease: EASE_IN }, { to: y(-132), ms: 150, ease: EASE_OUT }, { to: y(0), ms: 330, ease: EASE_IN }]);
-    this.move('spin', [{ to: turn(-20), ms: 170 }, { to: turn(24), ms: 200 }, { to: turn(-8), ms: 180 }, { to: turn(0), ms: 200 }]);
-    this.slide(8, 170, { ease: EASE_IN });
-    this.dash(1.6, 170, 0.4);
-    this.later(170, () => {
-      this.move('obstacle-body', [{ to: turn(14), ms: 110 }, { to: turn(-9), ms: 120 }, { to: turn(5), ms: 120 }, { to: turn(0), ms: 120 }]);
-      this.shake(5, 180);
-      this.burst('star', 4, 20, -110, 70, 40);
-      this.slide(PASSED, 620, { ease: 'cubic-bezier(0.4, 0, 0.8, 1)' });
-      this.dash(3, 480, 1);
-    });
-    this.later(655, () => this.touchDown());
-    this.later(860, () => this.mood('open'));
+    this.play('lift', [{ to: [-96], ms: hit, ease: DOWN }, { to: [-132], ms: 150, ease: UP }, { to: [0], ms: ground - hit - 150, ease: DOWN }]);
+    this.play('spin', [{ to: [-20], ms: hit }, { to: [24], ms: 200 }, { to: [-8], ms: 180 }, { to: [0], ms: 200 }]);
+    this.play('obstacle-body', [14, -9, 5, 0].map((deg) => ({ to: [0, 0, deg, 1, 1], ms: 120 })), hit);
+    this.shake(5, 180, hit);
+    this.pass([{ by, ms: hit, from: speed, to: (2000 * by) / hit - speed }, change(200, 620, 220), change(620, 300, 260), change(300, CRUISE, 270)]);
+    this.later(hit, () => this.burst('star', 4, 20, -110, 70, 40, 0.3));
+    this.touchDown(ground);
+    this.later(ground + 200, () => this.mood('open'));
   }
 
+  /** Right into it. Behind the cloud he sits down and puts on what is left of it. */
   private crash(obstacle: ObstacleId): void {
+    const [hit, hidden, clear] = [160, 330, 760];
+    const { speed, distance } = this.world.now();
+    const by = distance - 30;
     this.mood('hurt');
-    this.move('lift', [{ to: y(-26), ms: 150, ease: EASE_IN }]);
-    this.move('spin', [{ to: turn(26), ms: 150 }]);
-    this.move('sign', [{ to: `${SIGN_AT} scale(1.5)`, ms: 150, ease: BACK }], 1);
-    this.move('light', [{ to: `translateY(-70px) scale(0.5)`, ms: 420, ease: EASE_OUT }], 0);
-    this.slide(30, 150, { ease: EASE_IN });
-    this.setPace(0);
-    this.later(150, () => {
-      this.shake(12, 340);
-      this.root.dataset.cloud = 'on';
-      this.move('cloud', [{ to: size(0.2, 0.2), ms: 1 }, { to: size(1.12, 1.12), ms: 120, ease: BACK }, { to: size(0.96, 0.96), ms: 260 }, { to: size(1.05, 1.05), ms: 240 }]);
+    this.play('lift', [{ to: [-26], ms: hit, ease: DOWN }, { to: [-26], ms: hidden - hit }, { to: [0], ms: 60 }]);
+    this.play('spin', [{ to: [26], ms: hit }, { to: [26], ms: hidden - hit }, { to: [0], ms: 60 }]);
+    this.play('light', [{ to: [-70, 0.5, 0], ms: 420, ease: UP }]);
+    this.play('sign', [{ to: [0, 0, -3, 1.5, 1], ms: hit, ease: BACK }, { to: [0, 0, -3, 1.5, 1], ms: hidden - hit }, { to: this.calm ? faded('sign') : [120, -260, 200, 1, 0], ms: 560, ease: UP }]);
+    this.play('obstacle-body', [{ to: this.calm ? faded('obstacle-body') : [170, -300, 300, 0.7, 0], ms: 620, ease: UP }], hidden);
+    this.world.go([{ by, ms: hit, from: speed, to: (2000 * by) / hit - speed }, change(0, 0, 1)]);
+    this.shake(12, 340, hit);
+    this.play('cloud', [{ to: [0.3, 1], ms: 1 }, { to: [1.12, 1], ms: 120, ease: BACK }, { to: [0.96, 1], ms: 240 }, { to: [1.05, 1], ms: clear - hit - 361 }, { to: [1.16, 0], ms: 200 }], hit);
+    this.play('shadow', [{ to: [1], ms: 100 }], hidden);
+    this.play('squash', [{ to: [1.2, 0.76], ms: 80 }, { to: [0.95, 1.07], ms: 130 }, { to: [1, 1], ms: 160 }], clear);
+    this.later(hit, () => {
       this.burst(DEBRIS[obstacle], 14, 18, -70, 190, 90);
       this.burst('star', 5, 18, -80, 150, 60);
     });
-    // Behind the cloud: the obstacle leaves, he sits down and puts on what is left of it.
-    this.later(330, () => {
-      this.move('lift', [{ to: y(0), ms: 60 }]);
-      this.move('spin', [{ to: turn(0), ms: 60 }]);
-      this.pose('dizzy');
-      this.move('sign', [{ to: `translate(120px, -260px) rotate(200deg)`, ms: 560, ease: EASE_OUT }], 0);
-      this.move('obstacle-body', [{ to: `translate(170px, -300px) rotate(300deg) scale(0.7)`, ms: 620, ease: EASE_OUT }], 0);
-      this.shadow(1, 100);
-    });
-    this.later(760, () => {
-      this.root.dataset.cloud = 'off';
-      this.move('squash', [{ to: size(1.2, 0.76), ms: 80 }, { to: size(0.95, 1.07), ms: 130 }, { to: size(1, 1), ms: 160 }]);
-    });
+    this.later(hidden, () => this.pose('dizzy'));
     this.later(SETTLE_MS.crash - 260, () => this.mood('open'));
   }
 
+  /** Not understood: he falls back to where he can take a new run-up. */
   private fallBack(): void {
+    const ground = 450;
+    const { speed } = this.world.now();
     this.mood('open');
-    this.move('lift', [{ to: y(0), ms: 300, ease: EASE_IN }]);
-    this.slide(FAR, 620, { ease: 'cubic-bezier(0.4, 0, 0.6, 1)' });
-    this.setPace(0.3);
-    this.later(300, () => {
-      this.touchDown();
-      this.pose('idle');
-    });
+    this.play('lift', [{ to: [-LEAP_HEIGHT - 16], ms: 130, ease: UP }, { to: [0], ms: ground - 130, ease: DOWN }]);
+    this.play('spin', [{ to: [-9], ms: 170 }, { to: [0], ms: ground - 170 }]);
+    this.retreat((by) => [{ by, ms: ground + 70, from: speed, to: 0 }]);
+    this.touchDown(ground, 'idle');
   }
 
+  /** Nobody has said a word: his nose hits it, and in two hops he is back for a new run-up. */
   private bump(): void {
-    this.setPace(0);
+    const [back, hop, pause] = [960, 270, 40];
     this.pose('idle');
     this.mood('hurt');
-    this.move('spin', [{ to: turn(-13), ms: 110, ease: EASE_OUT }, { to: turn(5), ms: 160 }, { to: turn(0), ms: 160 }]);
-    this.move('obstacle-body', [{ to: turn(-8), ms: 90 }, { to: turn(5), ms: 140 }, { to: turn(0), ms: 140 }]);
+    this.play('spin', [{ to: [-13], ms: 110, ease: UP }, { to: [5], ms: 160 }, { to: [0], ms: 160 }]);
+    this.play('obstacle-body', [-8, 5, 0].map((deg, i) => ({ to: [0, 0, deg, 1, 1], ms: i ? 140 : 90 })));
     this.shake(6, 220);
     this.burst('star', 4, 50, -70, 70, 40);
     this.later(750, () => this.mood('open'));
-    this.later(900, () => this.slide(FAR, 700, { ease: 'cubic-bezier(0.4, 0, 0.6, 1)' }));
+
+    const arc: readonly Step[] = [{ to: [-36], ms: hop / 2, ease: UP }, { to: [0], ms: hop / 2, ease: DOWN }];
+    this.play('lift', [...arc, { to: [0], ms: pause }, ...arc], back);
+    const stretch: readonly Step[] = [{ to: [0.95, 1.07], ms: 120 }, { to: [1, 1], ms: hop - 160 }, { to: [1.16, 0.82], ms: 80 }];
+    this.play('squash', [{ to: [1.14, 0.82], ms: 80 }, ...stretch, ...stretch, { to: [0.97, 1.04], ms: 90 }, { to: [1, 1], ms: 100 }], back - 80);
+    const recoil: Stretch = { by: -14, ms: 200, from: -160, to: 0 };
+    this.retreat((by) => {
+      const leap: Stretch = { by: (by + 14) / 2, ms: hop, from: 0, to: 0 };
+      return [recoil, change(0, 0, back - recoil.ms), leap, change(0, 0, pause), leap];
+    });
+    [back, back + hop + pause].forEach((ms) => this.later(ms, () => this.dust(3)));
   }
 
-  private touchDown(): void {
-    this.pose('run');
-    this.shadow(1, 80);
-    this.move('squash', [{ to: size(1.22, 0.74), ms: 70 }, { to: size(0.94, 1.08), ms: 100 }, { to: size(1, 1), ms: 130 }]);
-    this.burst('puff', 6, -6, -4, 80, 26);
+  /** The road rushes on and leaves the obstacle behind. Whoever wants little motion sees it fade instead. */
+  private pass(road: readonly Stretch[]): void {
+    if (this.calm) this.vanish(CRUISE);
+    else this.world.go(road);
   }
 
-  /** Runs the steps after each other, starting from wherever the element is right now. */
-  private move(part: Part, steps: readonly Step[], opacity?: number): void {
-    const el = this.parts[part];
-    const now = getComputedStyle(el);
-    const from = { transform: AT_REST.has(now.transform) ? neutral(steps[0]?.to ?? '') : now.transform, opacity: now.opacity };
-    el.getAnimations().forEach((a) => a.cancel());
-    const total = steps.reduce((sum, s) => sum + s.ms, 0);
+  /** The road runs backwards until the obstacle is out of sight: there is room for a new run-up, or for the next word. */
+  private retreat(plan: (by: number) => readonly Stretch[]): void {
+    if (this.calm) this.vanish(0);
+    else this.world.go(plan(this.world.now().distance - this.far));
+  }
+
+  private vanish(pace: number): void {
+    this.world.go([change(this.world.now().speed, pace, 300)]);
+    (['obstacle-body', 'sign', 'light'] as const).forEach((part) => this.play(part, [{ to: faded(part), ms: 200 }]));
+  }
+
+  /** Lands `ms` from now. */
+  private touchDown(ms: number, pose: Pose = 'run'): void {
+    this.play('squash', LANDING, ms);
+    this.play('shadow', [{ to: [1], ms: ms - 140, ease: DOWN }], 140);
+    this.later(ms - REACH_MS, () => this.pose(pose));
+    this.later(ms, () => this.dust(6));
+  }
+
+  /** Called back to the ground in the middle of something. */
+  private comeDown(): void {
+    const [height = 0] = this.valueOf('lift');
+    if (this.valueOf('spin')[0] !== 0) this.play('spin', [{ to: [0], ms: 160 }]);
+    if (height > -1) return;
+    this.play('lift', [{ to: [0], ms: 240, ease: DOWN }]);
+    this.play('squash', LANDING, 240);
+    this.play('shadow', [{ to: [1], ms: 240, ease: DOWN }]);
+  }
+
+  /** From lying or sitting he gets up with a bounce: the picture changes at its lowest point. Returns when that is. */
+  private getUp(pose: Pose): number {
+    const now = this.root.dataset.pose;
+    if (now !== 'dizzy' && now !== 'sleep') {
+      this.pose(pose);
+      return 0;
+    }
+    this.play('squash', [{ to: [1.2, 0.68], ms: STOOP_MS }, { to: [0.91, 1.15], ms: 140 }, { to: [1, 1], ms: 170 }]);
+    this.later(STOOP_MS, () => this.pose(pose));
+    return STOOP_MS;
+  }
+
+  /** Runs the steps after each other, starting from wherever the part is right now. `after`: it stays there this long first. */
+  private play(part: Part, steps: readonly Step[], after = 0): void {
+    const now = clock();
+    const from = this.valueOf(part);
+    const all = after > 0 ? [{ to: from, ms: after }, ...steps] : steps;
+    const total = lasting(all);
     let at = 0;
-    const frames: Keyframe[] = steps.map((s, i) => {
-      at += s.ms;
-      return { transform: s.to, offset: at / total, easing: steps[i + 1]?.ease ?? 'ease-in-out', ...(opacity === undefined ? {} : { opacity }) };
+    const frames = all.map((step, i) => {
+      at += step.ms;
+      return { ...LOOK[part](step.to), offset: i === all.length - 1 ? 1 : at / total, easing: css(all[i + 1]?.ease ?? SMOOTH) };
     });
-    el.animate([{ transform: from.transform, easing: steps[0]?.ease ?? 'ease-in-out', ...(opacity === undefined ? {} : { opacity: from.opacity }) }, ...frames], { duration: total, fill: 'forwards' });
+    const animation = playFrom(now, this.parts[part], [{ ...LOOK[part](from), offset: 0, easing: css(all[0]?.ease ?? SMOOTH) }, ...frames], { duration: total, fill: 'forwards' });
+    const last = all.at(-1)!.to;
+    if (last.every((v, i) => v === REST[part][i])) animation.onfinish = () => this.reset(part);
+    this.tracks.get(part)?.animation.cancel();
+    this.tracks.set(part, { from, steps: all, since: now, animation });
   }
 
-  /** Moves the obstacle. With `closer` it never goes away from the cat. */
-  private slide(units: number, ms: number, { ease = 'linear', closer = false, from }: { readonly ease?: string; readonly closer?: boolean; readonly from?: number } = {}): void {
-    const now = from ?? new DOMMatrix(getComputedStyle(this.parts.obstacle).transform).m41;
-    this.parts.obstacle.getAnimations().forEach((a) => a.cancel());
-    this.parts.obstacle.animate([{ transform: `translateX(${now}px)` }, { transform: `translateX(${closer ? Math.min(now, units) : units}px)` }], { duration: ms, easing: ease, fill: 'forwards' });
+  private valueOf(part: Part): readonly number[] {
+    const track = this.tracks.get(part);
+    if (!track) return REST[part];
+    const value = valueAt(track.from, track.steps, clock() - track.since);
+    return part === 'spin' ? value.map((deg) => deg % 360) : value;
   }
 
-  private shadow(scale: number, ms: number): void {
-    this.move('shadow', [{ to: size(scale, scale), ms }]);
+  /** Back to how the stage was drawn. */
+  private reset(part: Part): void {
+    this.tracks.get(part)?.animation.cancel();
+    this.tracks.delete(part);
   }
 
-  private setPace(pace: number): void {
-    this.strips.forEach((strip) => {
-      if (pace <= 0) strip.pause();
-      else {
-        strip.updatePlaybackRate(pace);
-        strip.play();
-      }
-    });
-  }
-
-  private dash(pace: number, ms: number, then: number): void {
-    this.setPace(this.calm ? 1 : pace);
-    this.later(ms, () => this.setPace(then));
-  }
-
-  private shake(units: number, ms: number): void {
+  private shake(units: number, ms: number, after = 0): void {
     if (this.calm) return;
     const steps = Array.from({ length: 6 }, (_, i) => {
       const k = units * (1 - i / 6) * (i % 2 ? -1 : 1);
-      return { transform: `translate(${k}px, ${k * -0.6}px)` };
+      return { to: [k, k * -0.6], ms: i === 0 ? 1 : ms / 6 };
     });
-    this.parts.camera.animate([...steps, { transform: 'none' }], { duration: ms });
+    this.play('camera', [...steps, { to: [0, 0], ms: ms / 6 }], after);
   }
 
-  /** Small pieces that fly up and fall down. (x, up) in units from the cat's feet. */
-  private burst(look: Bit, count: number, x: number, up: number, spread: number, rise: number): void {
+  private dust(count: number): void {
+    this.burst('puff', count, -4, -4, 68, 24);
+  }
+
+  /** (x, y) in units from the cat's feet. `grip`: how much of the road's way the pieces go along with. */
+  private burst(look: Bit, count: number, x: number, y: number, spread: number, rise: number, grip = 1): void {
     const amount = this.calm ? Math.min(3, count) : count;
-    for (let i = 0; i < amount; i += 1) {
-      const bit = document.createElement('i');
-      bit.className = `bit bit--${look}`;
-      this.parts.bits.append(bit);
-      const side = (i + 0.5) / amount - 0.5 + (Math.random() - 0.5) * 0.3;
-      const [dx, top] = [side * 2 * spread, -rise * (0.5 + Math.random())];
-      const spin = side * 520;
-      const flight = bit.animate(
-        [
-          { transform: `translate(${x}px, ${up}px) scale(0.4)`, opacity: 1, easing: EASE_OUT },
-          { transform: `translate(${x + dx * 0.6}px, ${up + top}px) rotate(${spin * 0.5}deg) scale(1.1)`, opacity: 1, offset: 0.4, easing: EASE_IN },
-          { transform: `translate(${x + dx}px, ${up + top + rise * 1.8}px) rotate(${spin}deg) scale(0.7)`, opacity: 0 },
-        ],
-        { duration: 520 + Math.random() * 380 },
-      );
-      flight.onfinish = () => bit.remove();
-    }
+    scatter(this.bits, { look, count: amount, x, y, spread, rise, drift: (ms) => this.world.ahead(ms) * grip });
   }
 
   private later(ms: number, act: () => void): void {
@@ -323,7 +388,6 @@ export class SceneMotion {
   private stopTimers(): void {
     this.timers.forEach((t) => window.clearTimeout(t));
     this.timers = [];
-    this.root.dataset.cloud = 'off';
   }
 
   private find(name: string): HTMLElement {
@@ -331,12 +395,4 @@ export class SceneMotion {
     if (!el) throw new Error(`the stage has no ${name}`);
     return el;
   }
-}
-
-/** The same function with no effect, so that the browser blends numbers and not matrices: to a matrix a full turn is no turn. */
-function neutral(transform: string): string {
-  if (transform.startsWith(SIGN_AT)) return SIGN_AT;
-  if (transform.startsWith('rotate')) return 'rotate(0deg)';
-  if (transform.startsWith('scale')) return 'scale(1, 1)';
-  return transform.startsWith('translateX') ? 'translateX(0px)' : transform.startsWith('translateY') ? 'translateY(0px)' : 'none';
 }

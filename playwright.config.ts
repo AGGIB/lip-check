@@ -7,7 +7,9 @@ import { FIXTURES } from './tests/e2e/fixtures';
  * blocked permission prompt (`denied`). The camera and mic files are built by tests/e2e/fixtures.setup.ts.
  */
 const PORT = 5180;
-const FAKE_MEDIA = ['--use-fake-device-for-media-stream'];
+// A sound output of its own, too: the game hears by the clock of an AudioContext, and that stands still while the computer
+// keeps its speakers to itself, on a locked Mac for one.
+const FAKE_MEDIA = ['--use-fake-device-for-media-stream', '--disable-audio-output'];
 const phone = { ...devices['Pixel 7'], locale: 'ru-RU' };
 
 export default defineConfig({
@@ -30,7 +32,7 @@ export default defineConfig({
   },
   projects: [
     { name: 'fixtures', testMatch: 'fixtures.setup.ts' },
-    { name: 'static', testMatch: ['app.spec.ts', 'loading.spec.ts', 'phone.spec.ts'], use: phone },
+    { name: 'static', testMatch: ['app.spec.ts', 'first-view.spec.ts', 'loading.spec.ts', 'phone.spec.ts'], use: phone },
     {
       name: 'grid-face',
       testMatch: ['run.spec.ts', 'flow.spec.ts'],

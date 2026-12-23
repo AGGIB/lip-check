@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { analytics } from '../../analytics/track';
+import { glideOver } from '../../app/glide';
 import { reportError } from '../../app/reportError';
 import { useI18n } from '../../i18n/I18n';
 import type { StringKey } from '../../i18n/strings';
@@ -15,6 +16,10 @@ interface ShareCardProps {
 }
 
 const REVEAL_MS = 1400;
+/** A picture that plays in parts shows the place first, and then what has happened there. */
+const PLACE_FIRST_MS = 260;
+
+const nextFrame = (): Promise<number> => new Promise((resolve) => requestAnimationFrame(resolve));
 
 /** The card itself: plays once when it appears, then sits still. Sharing sends the same picture as a PNG. */
 export function ShareCard({ picture, shareText, label, action = 'final.share' }: ShareCardProps) {
@@ -22,26 +27,31 @@ export function ShareCard({ picture, shareText, label, action = 'final.share' }:
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [failed, setFailed] = useState(false);
 
-  useEffect(() => {
+  // Before the browser paints: the first frame of the report has a picture in it already.
+  useLayoutEffect(() => {
     const ctx = canvasRef.current?.getContext('2d');
     if (!ctx) return undefined;
-    let [handle, cancelled] = [0, false];
-    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let start = 0;
-    const loop = (): void => {
-      const reveal = still ? 1 : Math.min(1, (performance.now() - start) / REVEAL_MS);
-      picture.draw(ctx, reveal);
-      if (reveal < 1) handle = requestAnimationFrame(loop);
-    };
-    const boot = async (): Promise<void> => {
+    let cancelled = false;
+    const opening = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 0;
+    const isDrawn = picture.isReady?.() ?? false;
+    if (isDrawn) picture.draw(ctx, opening);
+    const appeared = performance.now();
+
+    const play = async (): Promise<void> => {
       await picture.load();
-      start = performance.now();
-      if (!cancelled) loop();
+      if (!isDrawn && !cancelled) picture.draw(ctx, opening);
+      if (opening === 1) return;
+      await glideOver(); // the movement has the page to itself
+      await picture.rehearse?.();
+      const start = picture.rehearse ? Math.max(performance.now(), appeared + PLACE_FIRST_MS) : performance.now();
+      for (let reveal = 0; reveal < 1 && !cancelled; ) {
+        reveal = Math.min(1, Math.max(0, (await nextFrame()) - start) / REVEAL_MS);
+        if (!cancelled) picture.draw(ctx, reveal);
+      }
     };
-    boot().catch((error: unknown) => reportError('drawing the card', error));
+    play().catch((error: unknown) => reportError('drawing the card', error));
     return () => {
       cancelled = true;
-      cancelAnimationFrame(handle);
     };
   }, [picture]);
 
