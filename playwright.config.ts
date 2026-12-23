@@ -12,6 +12,25 @@ const PORT = 5180;
 const FAKE_MEDIA = ['--use-fake-device-for-media-stream', '--disable-audio-output'];
 const phone = { ...devices['Pixel 7'], locale: 'ru-RU' };
 
+/** A real face in front of the camera, and `voice` over and over in the microphone. */
+const onRealFace = (voice: string) => ({
+  dependencies: ['fixtures'],
+  // Up to four takes per word, each with its own recording and analysis.
+  timeout: 300_000,
+  use: {
+    ...phone,
+    permissions: ['camera', 'microphone', 'clipboard-read', 'clipboard-write'],
+    launchOptions: {
+      args: [
+        ...FAKE_MEDIA,
+        '--use-fake-ui-for-media-stream',
+        `--use-file-for-fake-video-capture=${FIXTURES.face}`,
+        `--use-file-for-fake-audio-capture=${voice}`,
+      ],
+    },
+  },
+});
+
 export default defineConfig({
   testDir: 'tests/e2e',
   // One page runs MediaPipe at a time: parallel workers would starve each other of CPU and time out.
@@ -33,25 +52,8 @@ export default defineConfig({
   projects: [
     { name: 'fixtures', testMatch: 'fixtures.setup.ts' },
     { name: 'static', testMatch: ['app.spec.ts', 'first-view.spec.ts', 'loading.spec.ts', 'phone.spec.ts'], use: phone },
-    {
-      name: 'grid-face',
-      testMatch: ['run.spec.ts', 'flow.spec.ts'],
-      dependencies: ['fixtures'],
-      // Up to four takes per word, each with its own recording and analysis.
-      timeout: 300_000,
-      use: {
-        ...phone,
-        permissions: ['camera', 'microphone', 'clipboard-read', 'clipboard-write'],
-        launchOptions: {
-          args: [
-            ...FAKE_MEDIA,
-            '--use-fake-ui-for-media-stream',
-            `--use-file-for-fake-video-capture=${FIXTURES.face}`,
-            `--use-file-for-fake-audio-capture=${FIXTURES.voice}`,
-          ],
-        },
-      },
-    },
+    { name: 'grid-face', testMatch: ['run.spec.ts', 'flow.spec.ts'], ...onRealFace(FIXTURES.voice) },
+    { name: 'grid-face-es', testMatch: 'run-es.spec.ts', ...onRealFace(FIXTURES.voiceEs) },
     {
       name: 'no-face',
       testMatch: 'no-face.spec.ts',

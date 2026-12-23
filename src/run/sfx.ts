@@ -70,7 +70,9 @@ function hiss(ctx: AudioContext, { at, from, to, length, gain }: Hiss): void {
 
 /** A row of clean words climbs a scale that has no wrong notes. */
 const SCALE = [523, 587, 659, 784, 880, 1047, 1175, 1319, 1568] as const;
-const WET: ReadonlySet<ObstacleId> = new Set(['sink', 'whale', 'wet', 'sick']);
+const WET: ReadonlySet<ObstacleId> = new Set(['sink', 'whale', 'wet', 'sick', 'jelado', 'vaso', 'caballa']);
+/** Whatever a Russian V has turned into flies off with the same sound. */
+const BUZZING: ReadonlySet<ObstacleId> = new Set(['vaca', 'vaso', 'volcan']);
 
 const SOUNDS: Readonly<Record<OutcomeKind, (ctx: AudioContext, combo: number, obstacle: ObstacleId) => number>> = {
   fly: (ctx, combo) => {
@@ -89,7 +91,8 @@ const SOUNDS: Readonly<Record<OutcomeKind, (ctx: AudioContext, combo: number, ob
   crash: (ctx, _combo, obstacle) => {
     note(ctx, { at: 0.14, from: 190, to: 42, length: 0.34, gain: 0.5, wave: 'sine' });
     hiss(ctx, WET.has(obstacle) ? { at: 0.14, from: 2600, to: 320, length: 0.5, gain: 0.34 } : { at: 0.14, from: 900, to: 180, length: 0.24, gain: 0.4 });
-    note(ctx, { at: 0.42, from: 520, to: 130, length: 0.42, gain: 0.12, wave: 'sawtooth' });
+    if (BUZZING.has(obstacle)) [176, 187].forEach((from) => note(ctx, { at: 0.3, from, to: from * 1.5, length: 0.56, gain: 0.09, wave: 'sawtooth' }));
+    else note(ctx, { at: 0.42, from: 520, to: 130, length: 0.42, gain: 0.12, wave: 'sawtooth' });
     return 860;
   },
   again: (ctx) => {

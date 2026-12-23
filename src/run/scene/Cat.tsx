@@ -35,7 +35,7 @@ function Limb({ name, part }: { readonly name: string; readonly part: CatPart })
 function Trophies({ things, frame }: { readonly things: readonly (Placed | undefined)[]; readonly frame: Size }) {
   return (
     <>
-      {things.map((t) => (t ? <img key={t.file} className="cat__part cat__trophy" src={t.file} style={{ ...within(frame, t), transform: t.turn ? `rotate(${t.turn}deg)` : undefined }} alt="" draggable={false} /> : null))}
+      {things.map((t) => (t ? <img key={t.file} className={`cat__part cat__trophy${t.nose ? ' cat__trophy--nose' : ''}`} src={t.file} style={{ ...within(frame, t), transform: t.turn ? `rotate(${t.turn}deg)` : undefined }} alt="" draggable={false} /> : null))}
     </>
   );
 }

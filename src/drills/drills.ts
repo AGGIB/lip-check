@@ -141,7 +141,18 @@ export const TEST_DRILLS: Readonly<Record<Course, readonly Drill[]>> = {
   es: SOUNDS.es.map(first),
 };
 
-const ALL: readonly Drill[] = Object.values(PRACTICE).flat();
+/** Words the run adds to those above: the ear tells them from their mistake just as well, and what comes out can be drawn. */
+const RUN_ONLY: readonly Drill[] = [
+  drill('H', 'helado', say('мороженое', 'ice cream', 'postre frío'), { hAsX: as('jelado') }),
+  drill('H', 'hoya', say('яма', 'a deep pit', 'hoyo grande'), { hAsX: as('joya', say('драгоценность', 'jewel', 'adorno muy caro')) }),
+  drill('B', 'vaso', say('стакан', 'glass', 'para beber agua'), { bAsV: as('v-v-vaso') }),
+  drill('B', 'volcán', say('вулкан', 'volcano', 'montaña que echa lava'), { bAsV: as('v-v-volcán') }),
+  drill('O', 'puerto', say('порт', 'port', 'donde paran los barcos'), { oAsA: as('puerta', say('дверь', 'door', 'se abre y se cierra')) }),
+  drill('O', 'caballo', say('конь', 'horse', 'animal que relincha'), { oAsA: as('caballa', say('скумбрия', 'mackerel', 'pescado azul')) }),
+  drill('O', 'rato', say('минутка', 'a while', 'un poco de tiempo'), { oAsA: as('rata', say('крыса', 'rat', 'roedor de cola larga')) }),
+];
+
+const ALL: readonly Drill[] = [...Object.values(PRACTICE).flat(), ...RUN_ONLY];
 
 export function drillById(id: string): Drill | undefined {
   return ALL.find((d) => d.id === id);

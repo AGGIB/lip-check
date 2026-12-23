@@ -1,28 +1,14 @@
 import { useEffect, useState } from 'react';
+import type { Course } from '../../drills/drills';
 import { DEMO_ART } from '../art/stageArt';
-import type { OutcomeKind } from '../runState';
 import type { ObstacleId } from '../runWords';
 import { SETTLE_MS, type SceneMotion } from '../scene/SceneMotion';
 import type { SunTone } from '../sun/Sun';
 import { art, artReady } from '../useArt';
-
-interface Step {
-  readonly says: string;
-  readonly kind: Extract<OutcomeKind, 'fly' | 'crash'>;
-  readonly obstacle: ObstacleId;
-  readonly sound: string;
-}
-
-/** The whole game without a word of explanation: said right he flies, said with an accent he does not. */
-export const DEMO: readonly Step[] = [
-  { says: 'think', kind: 'fly', obstacle: 'sink', sound: 'TH' },
-  { says: 'sink', kind: 'crash', obstacle: 'sink', sound: 'TH' },
-  { says: 'west', kind: 'fly', obstacle: 'vest', sound: 'W' },
-  { says: 'vest', kind: 'crash', obstacle: 'vest', sound: 'W' },
-];
+import { demoOf, type DemoStep } from './demo';
 
 export interface Demo {
-  readonly step: Step;
+  readonly step: DemoStep;
   readonly speaking: boolean;
   readonly tone: SunTone;
   readonly outfits: readonly ObstacleId[];
@@ -32,6 +18,7 @@ const TIMES = { come: 2500, speakBefore: 800, voice: 130, verdict: 360, dress: 3
 
 /** What the demo plays on. */
 export interface DemoStage {
+  readonly steps: readonly DemoStep[];
   readonly motion: Pick<SceneMotion, 'approach' | 'leap' | 'settle'>;
   readonly show: (change: (demo: Demo) => Demo) => void;
   readonly wait: (ms: number) => Promise<void>;
@@ -46,10 +33,10 @@ export interface DemoStage {
  * a landing and a fall show the other pictures of DEMO_ART: it waits for them, and without them it does not play at all.
  * A cat without a head is worse than one that only stands there.
  */
-export async function playDemo({ motion, show, wait, dressed, left }: DemoStage): Promise<void> {
+export async function playDemo({ steps, motion, show, wait, dressed, left }: DemoStage): Promise<void> {
   if (!(await dressed()) || left()) return;
-  for (let i = 0; !left(); i = (i + 1) % DEMO.length) {
-    const step = DEMO[i]!;
+  for (let i = 0; !left(); i = (i + 1) % steps.length) {
+    const step = steps[i]!;
     show((d) => ({ step, speaking: false, tone: 'plain', outfits: i === 0 ? [] : d.outfits }));
     await wait(20); // the new obstacle is in the page before it starts to move
     motion.approach(TIMES.come);
@@ -67,8 +54,9 @@ export async function playDemo({ motion, show, wait, dressed, left }: DemoStage)
 }
 
 /** Plays the demo over and over while the home screen is open. */
-export function useDemo(motion: SceneMotion | null): Demo {
-  const [demo, setDemo] = useState<Demo>({ step: DEMO[0]!, speaking: false, tone: 'plain', outfits: [] });
+export function useDemo(motion: SceneMotion | null, course: Course): Demo {
+  const steps = demoOf(course);
+  const [demo, setDemo] = useState<Demo>({ step: steps[0]!, speaking: false, tone: 'plain', outfits: [] });
 
   useEffect(() => {
     if (!motion) return undefined;
@@ -83,13 +71,14 @@ export function useDemo(motion: SceneMotion | null): Demo {
         timer = window.setTimeout(resolve, ms);
       });
     // artReady stops waiting after a while: what has come by then decides
-    const dressed = (): Promise<boolean> => artReady(DEMO_ART).then(() => art.has(DEMO_ART));
-    void playDemo({ motion, show: setDemo, wait, dressed, left: () => left });
+    const files = DEMO_ART[course];
+    const dressed = (): Promise<boolean> => artReady(files).then(() => art.has(files));
+    void playDemo({ steps, motion, show: setDemo, wait, dressed, left: () => left });
     return () => {
       left = true;
       window.clearTimeout(timer); // the waiting promise is dropped together with the loop
     };
-  }, [motion]);
+  }, [motion, steps, course]);
 
   return demo;
 }

@@ -13,8 +13,8 @@ test('keeps looking for a face, then offers to play with the voice alone', async
   await expect(says).toContainText('Скажи THINK');
 });
 
-test('keeps looking for a face in the Spanish test instead of guessing', async ({ page }) => {
-  await page.goto('/#/test/es');
+test('keeps looking for a face in a practice instead of guessing', async ({ page }) => {
+  await page.goto('/#/practice/B');
   await expect(page.getByTestId('calibration-status')).toHaveText('Ищем лицо. Держи телефон на уровне глаз.', { timeout: 45_000 });
   await expect(page.locator('.record')).toHaveCount(0);
 });

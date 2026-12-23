@@ -1,6 +1,7 @@
 import { memo, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { useLatest } from '../../app/useLatest';
 import { picture } from '../art/worn';
+import type { Course } from '../../drills/drills';
 import type { ObstacleId } from '../runWords';
 import { Cat } from './Cat';
 import { SceneMotion } from './SceneMotion';
@@ -15,13 +16,16 @@ const WORLD_WIDTH = 760;
 const OBSTACLE_SCALE = 0.66;
 /** The obstacles were drawn standing on this line. */
 const GROUND = 200;
+/** Signs with more letters than that are written smaller: V-V-VOLCÁN has ten. */
+const LONG_SIGN = 7;
 
 interface SceneProps {
   /** Height the layout was drawn for: a shorter stage shrinks everything in proportion. */
   readonly designHeight: number;
   readonly obstacle: ObstacleId;
-  /** The word on the obstacle. */
+  /** The word on the obstacle, and its language. */
   readonly sign: string;
+  readonly lang?: Course;
   /** Letters in the light he jumps for: the sound to catch. */
   readonly sound: string;
   readonly outfits: readonly ObstacleId[];
@@ -36,7 +40,14 @@ interface SceneProps {
 /** From the back to the front. SceneMotion moves them, each at its own speed. */
 const STRIPS = ['mountains', 'hills', 'meadow', 'road'] as const;
 
-const Obstacle = memo(function Obstacle({ id, sign, sound }: { readonly id: ObstacleId; readonly sign: string; readonly sound: string }) {
+interface ObstacleProps {
+  readonly id: ObstacleId;
+  readonly sign: string;
+  readonly lang: Course;
+  readonly sound: string;
+}
+
+const Obstacle = memo(function Obstacle({ id, sign, lang, sound }: ObstacleProps) {
   const { file, x, y, w, h } = picture(id, OBSTACLE_SCALE);
   const middle = 100 * OBSTACLE_SCALE;
   const top = GROUND * OBSTACLE_SCALE - y;
@@ -45,7 +56,7 @@ const Obstacle = memo(function Obstacle({ id, sign, sound }: { readonly id: Obst
       <div className="obstacle__body" data-part="obstacle-body">
         <img src={file} style={{ width: w, height: h, left: Math.max(x - middle, -w / 2), bottom: top - h }} alt="" draggable={false} />
       </div>
-      <span className="obstacle__sign" lang="en" data-part="sign" style={{ bottom: top + 5 }}>
+      <span className="obstacle__sign" lang={lang} data-size={sign.length > LONG_SIGN ? 'long' : undefined} data-part="sign" style={{ bottom: top + 5 }}>
         {sign}
       </span>
       <span className="obstacle__light" data-part="light" aria-hidden="true">
@@ -56,7 +67,7 @@ const Obstacle = memo(function Obstacle({ id, sign, sound }: { readonly id: Obst
 });
 
 /** The world of the run: sky, the learner's face as the sun, mountains, the road, the cat and what stands in his way. */
-export function Scene({ designHeight, obstacle, sign, sound, outfits, light, sun, className = '', onMotion, children }: SceneProps) {
+export function Scene({ designHeight, obstacle, sign, lang = 'en', sound, outfits, light, sun, className = '', onMotion, children }: SceneProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const onMotionRef = useLatest(onMotion);
 
@@ -96,7 +107,7 @@ export function Scene({ designHeight, obstacle, sign, sound, outfits, light, sun
         </div>
         {children}
         <div className="scene__world scene__world--actors">
-          <Obstacle id={obstacle} sign={sign} sound={sound} />
+          <Obstacle id={obstacle} sign={sign} lang={lang} sound={sound} />
           <Cat outfits={outfits} />
           <img className="scene__cloud" data-part="cloud" src="/run/bang.webp" alt="" draggable={false} />
           <div className="scene__bits" data-part="bits" />

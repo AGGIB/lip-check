@@ -1,38 +1,12 @@
 import { expect, test } from '@playwright/test';
+import { noShareSheet } from './fakeCamera';
 import { graphicsInUse, keepContexts, takeGraphics } from './graphics';
+import { verdictsOf, watchRun, type Verdict } from './watchRun';
 
 /**
  * The run on a real face and a real voice, with nobody pressing anything: Chrome's fake microphone says "white" over and
  * over (tests/e2e/fixtures.setup.ts). The cat should therefore fly over the vest with WEST, and crash with VET.
  */
-
-interface Verdict {
-  readonly word: string;
-  readonly tone: string;
-  readonly says: string;
-  /** What the cat was doing when the verdict came. */
-  readonly before: string;
-}
-
-/** Writes down every verdict as the stage shows it. */
-const watchRun = (): void => {
-  const verdicts: Verdict[] = [];
-  let pose = '';
-  Object.assign(window, { verdicts });
-  new MutationObserver((changes) => {
-    for (const { target, attributeName } of changes) {
-      if (!(target instanceof HTMLElement)) continue;
-      if (attributeName === 'data-pose' && target.dataset.pose !== 'dizzy') pose = target.dataset.pose ?? '';
-      if (attributeName !== 'data-tone' || !target.matches('.run-word') || target.dataset.tone === 'plain') continue;
-      verdicts.push({
-        word: target.querySelector('.run-word__side')?.textContent ?? '',
-        tone: target.dataset.tone ?? '',
-        says: document.querySelector('[data-testid="cat-says"]')?.textContent ?? '',
-        before: pose,
-      });
-    }
-  }).observe(document, { attributes: true, subtree: true, attributeFilter: ['data-pose', 'data-tone'] });
-};
 
 /**
  * The phone takes the camera away right after the last word, while the report is on its way, and does not give it back at
@@ -58,12 +32,7 @@ const loseCameraAfterLastWord = (): void => {
   }) as typeof document.startViewTransition;
 };
 
-test.beforeEach(async ({ page }) => {
-  // Desktop Chrome has no share sheet for links in a test run: use the clipboard path, as most laptops do.
-  await page.addInitScript(() => {
-    Reflect.deleteProperty(Navigator.prototype, 'share');
-  });
-});
+test.beforeEach(({ page }) => page.addInitScript(noShareSheet));
 
 test('flies over a clean word, crashes into the accent, and sends the cat to a friend', async ({ page }) => {
   const errors: string[] = [];
@@ -76,7 +45,7 @@ test('flies over a clean word, crashes into the accent, and sends the cat to a f
 
   const card = page.getByRole('img', { name: /^Кот после забега\. \d+ из 100/ });
   await expect(card, 'the report after nine words').toBeVisible({ timeout: 180_000 });
-  const verdicts = await page.evaluate(() => (window as unknown as { verdicts: Verdict[] }).verdicts);
+  const verdicts = await verdictsOf(page);
   const of = (word: string): readonly Verdict[] => verdicts.filter((v) => v.word === word);
   expect(of('WEST').map((v) => v.tone), 'a true W').toContain('good');
   expect(of('VET').map((v) => v.tone), 'a W instead of V').toContain('bad');

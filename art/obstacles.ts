@@ -1,5 +1,6 @@
 import type { ObstacleId } from '../src/run/runWords';
 import { C } from './colors';
+import { OBSTACLES_ES } from './obstaclesEs';
 import { box, cloud, dot, drop, fill, leaf, line, oval, type Drawing, type Shape } from './shape';
 
 /** All of them stand on the ground at y = 200. */
@@ -187,4 +188,4 @@ const whale: Drawing = {
   ],
 };
 
-export const OBSTACLES: Readonly<Record<ObstacleId, Drawing>> = { sink, vest, wet, sick, veal, west, tin, vine, whale };
+export const OBSTACLES: Readonly<Record<ObstacleId, Drawing>> = { sink, vest, wet, sick, veal, west, tin, vine, whale, ...OBSTACLES_ES };

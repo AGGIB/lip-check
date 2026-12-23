@@ -39,7 +39,8 @@
 .dawn,
 .stage--dawn,
 .run[aria-busy='true'],
-.shell:target .home__stage {
+.shell:target .home__stage,
+.home:target .home__stage {
   background: linear-gradient(#b9b3ea 0%, #d6b9e6 34%, #f7c0cc 62%);
 }
 
@@ -47,7 +48,8 @@
   flex: 1;
 }
 
-.shell:target .home__sheet {
+.shell:target .home__sheet,
+.home:target .home__sheet {
   display: none;
 }
 

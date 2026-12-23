@@ -58,6 +58,20 @@ describe('courses', () => {
   });
 });
 
+describe('words of the run alone', () => {
+  it('are found by their id, but nobody practises them', () => {
+    const own = ['es-helado', 'es-hoya', 'es-vaso', 'es-volcán', 'es-puerto', 'es-caballo', 'es-rato'].map(get);
+    expect(own.map((d) => d.sound).join('')).toBe('HHBBOOO');
+    for (const d of own) expect(PRACTICE[d.sound], d.id).not.toContain(d);
+  });
+
+  it('turn into other real words where Spanish has them', () => {
+    expect(misheard(get('es-caballo'), 'oAsA')).toMatchObject({ word: 'caballa', meaning: { ru: 'скумбрия' } });
+    expect(misheard(get('es-hoya'), 'hAsX')).toMatchObject({ word: 'joya', meaning: { ru: 'драгоценность' } });
+    expect(misheard(get('es-volcán'), 'bAsV')).toEqual({ word: 'v-v-volcán' });
+  });
+});
+
 it('returns undefined for unknown ids', () => {
   expect(drillById('nope')).toBeUndefined();
 });

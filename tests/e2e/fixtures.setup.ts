@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test as setup } from '@playwright/test';
-import { FIXTURE_DIR, FIXTURES, ROOT, SPOKEN_WORD } from './fixtures';
+import { FIXTURE_DIR, FIXTURES, ROOT, SPOKEN_WORD, SPOKEN_WORD_ES } from './fixtures';
 
 /** The clip the launch video uses; any frontal GRID clip works. */
 const KEPT_CLIP = join(ROOT, 'eval/data/keep/s1_srwv3a.mp4');
@@ -57,9 +57,9 @@ async function buildFace(): Promise<void> {
 }
 
 /** 1.2 s of a quiet room, the word, 1.4 s of the room again. */
-async function buildVoice(): Promise<void> {
-  await replaceWith(FIXTURES.voice, (tmp) => {
-    run('ffmpeg', ['-v', 'error', '-y', '-i', SPOKEN_WORD, '-f', 'lavfi', '-i', `anoisesrc=r=${SAMPLE_RATE}:a=0.0006:d=4:seed=7`,
+async function buildVoice(path: string, word: string): Promise<void> {
+  await replaceWith(path, (tmp) => {
+    run('ffmpeg', ['-v', 'error', '-y', '-i', word, '-f', 'lavfi', '-i', `anoisesrc=r=${SAMPLE_RATE}:a=0.0006:d=4:seed=7`,
       '-filter_complex', '[0:a]adelay=1200:all=1,apad=pad_dur=1.4[w];[w][1:a]amix=inputs=2:duration=first:normalize=0',
       '-ar', String(SAMPLE_RATE), '-f', 'wav', tmp], FFMPEG_TIMEOUT_MS);
   });
@@ -70,5 +70,6 @@ setup('fake camera and microphone fixtures', async () => {
   setup.setTimeout(FETCH_TIMEOUT_MS + FFMPEG_TIMEOUT_MS);
   await mkdir(FIXTURE_DIR, { recursive: true });
   if (!existsSync(FIXTURES.face)) await buildFace();
-  if (!existsSync(FIXTURES.voice)) await buildVoice();
+  if (!existsSync(FIXTURES.voice)) await buildVoice(FIXTURES.voice, SPOKEN_WORD);
+  if (!existsSync(FIXTURES.voiceEs)) await buildVoice(FIXTURES.voiceEs, SPOKEN_WORD_ES);
 });

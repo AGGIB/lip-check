@@ -47,10 +47,10 @@ test('tells the owner of an old iPhone what to do, and spares their traffic', as
   expect(heavy).toEqual([]);
 });
 
-test('fills the screen with the camera while lip tracking is still loading', async ({ page }) => {
+test('fills the screen with the camera while lip tracking is still loading for a practice', async ({ page }) => {
   await page.addInitScript(fakeCamera, {});
   await page.route('**/face_landmarker.task', () => undefined); // never arrives
-  await page.goto('/#/test/es');
+  await page.goto('/#/practice/B');
   await page.getByRole('button', CAMERA).click();
   await expect(page.getByRole('progressbar')).toBeVisible();
   const box = async (selector: string) => page.locator(selector).evaluate((e) => {
@@ -124,6 +124,14 @@ test('asks for the microphone again when only that was busy', async ({ page }) =
   await page.evaluate(giveBack);
   await page.getByRole('button', { name: 'Попробовать снова' }).click();
   await expect(says).toContainText('Скажи THINK, и я перелечу!', { timeout: 45_000 });
+});
+
+test('starts a run of its own when the address changes to the other language', async ({ page }) => {
+  await page.addInitScript(fakeCamera, {});
+  await playWithVoiceOnly(page);
+  await page.evaluate(() => void (location.hash = '#/test/es'));
+  await expect.poll(() => page.evaluate(trackStates, 'video'), 'the camera of the old run is closed').toEqual(['ended', 'live']);
+  await expect(page.getByTestId('cat-says'), 'a new morning').toContainText('Смотри в камеру', { timeout: 45_000 });
 });
 
 test('fits a blocked camera and every way out on the smallest iPhone', async ({ page }) => {

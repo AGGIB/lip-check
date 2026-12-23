@@ -7,6 +7,8 @@ interface CaptionBubbleProps {
   readonly caption: Caption | null;
   /** The word to say, for learners who cannot see it over the road. */
   readonly word?: string | null;
+  /** The language of that word: a screen reader has to change its voice for it. */
+  readonly lang?: string;
   /** Buttons under the words. */
   readonly children?: ReactNode;
 }
@@ -26,7 +28,7 @@ function Words({ caption }: { readonly caption: Caption }) {
 }
 
 /** What the cat says. One bubble that grows and shrinks with the words: the old ones fade in it before the new ones come. */
-export function CaptionBubble({ caption, word, children }: CaptionBubbleProps) {
+export function CaptionBubble({ caption, word, lang, children }: CaptionBubbleProps) {
   const { t } = useI18n();
   const line = caption ? t(caption.key, caption.vars) : '';
   const last = useBefore(line, caption, LEAVE_MS)?.value;
@@ -51,7 +53,11 @@ export function CaptionBubble({ caption, word, children }: CaptionBubbleProps) {
             <span className="says__bubble">
               <span ref={skin} className="says__skin" />
               <span key={line} className="says__words">
-                {word ? <i className="visually-hidden">{word}. </i> : null}
+                {word ? (
+                  <i className="visually-hidden" lang={lang}>
+                    {word}.{' '}
+                  </i>
+                ) : null}
                 <Words caption={caption} />
               </span>
             </span>

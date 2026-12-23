@@ -5,9 +5,7 @@ import { fakeCamera, onlyRealTaps, openCamera, trackStates } from './fakeCamera'
 
 const token = (challenge: unknown): string => Buffer.from(JSON.stringify(challenge)).toString('base64url');
 
-/** English is a run, Spanish still a test: each has a door of its own. */
 const PLAY = { name: 'Играть' } as const;
-const START = { name: 'Проверить акцент' } as const;
 const CAMERA = { name: 'Включить камеру' } as const;
 
 test.beforeEach(({ page }) => page.addInitScript(onlyRealTaps));
@@ -46,7 +44,10 @@ test('switches to Spanish as the language to learn and remembers it', async ({ p
   await expect(page.locator('.device')).toHaveAttribute('data-course', 'es');
   await page.reload();
   await expect(page.getByRole('radio', { name: 'Испанский' })).toBeChecked();
-  await page.getByRole('button', START).click();
+  const sign = page.locator('.obstacle__sign');
+  await expect(sign, 'the cat plays by himself with Spanish words').toHaveAttribute('lang', 'es');
+  await expect(sign).toHaveText(/JELADO|V-V-VASO/);
+  await page.getByRole('button', PLAY).click();
   await expect(page).toHaveURL(/#\/test\/es$/);
 });
 
@@ -126,18 +127,18 @@ test('says that the cat hears nothing when the microphone is blocked', async ({ 
   await expect(page.getByRole('button', PLAY)).toBeVisible();
 });
 
-test('goes on with the camera alone in the Spanish test when only the microphone is blocked', async ({ page }) => {
+test('goes on with the camera alone in a practice when only the microphone is blocked', async ({ page }) => {
   await page.addInitScript(fakeCamera, { micBlocked: true });
-  await page.goto('/#/test/es');
+  await page.goto('/#/practice/B');
   await page.getByRole('button', CAMERA).click();
   await expect(page.locator('.stage__video')).toBeAttached();
   await expect.poll(() => page.evaluate(trackStates, 'video')).toEqual(['live']);
 });
 
-for (const [course, chunk] of [['en', /RunFlow.*\.js/], ['es', /TestFlow.*\.js/]] as const) {
-  test(`offers a reload when the screen for ${course} does not load`, async ({ page }) => {
+for (const [address, chunk] of [['test/en', /RunFlow.*\.js/], ['test/es', /RunFlow.*\.js/], ['practice/B', /TestFlow.*\.js/]] as const) {
+  test(`offers a reload when the screen of ${address} does not load`, async ({ page }) => {
     await page.route(chunk, (route) => route.abort());
-    await page.goto(`/#/test/${course}`);
+    await page.goto(`/#/${address}`);
     await expect(page.getByRole('alert')).toContainText('Экран не загрузился');
     await expect(page.getByRole('button', { name: 'Обновить' })).toBeVisible();
   });

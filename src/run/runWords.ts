@@ -1,7 +1,9 @@
 import { drillById, type Course, type Drill, type MistakeKind } from '../drills/drills';
 
-/** What stands on the road: the thing you name when the accent wins. */
-export type ObstacleId = 'sink' | 'vest' | 'wet' | 'sick' | 'veal' | 'west' | 'tin' | 'vine' | 'whale';
+/** What stands on the road: the thing you name when the accent wins. English ones, then Spanish ones. */
+export type ObstacleId =
+  | ('sink' | 'vest' | 'wet' | 'sick' | 'veal' | 'west' | 'tin' | 'vine' | 'whale')
+  | ('jola' | 'vaca' | 'puerta' | 'jelado' | 'vaso' | 'caballa' | 'joya' | 'volcan' | 'rata');
 
 export interface RunWord {
   readonly drill: Drill;
@@ -22,8 +24,16 @@ function runWord(id: string, trap: MistakeKind, obstacle: ObstacleId): RunWord {
  *
  * Only words whose mistake the ear can hear are here. THREE/TREE and VERY/BERRY would make fine pictures, but one "tree"
  * in five and most of the berries pass as clean, and then the cat flies over the very thing the learner has said.
+ *
+ * In Spanish a swallowed O turns a horse into a mackerel. The other two mistakes rarely make a word, so what they sound
+ * like stands there: a J is a cat coughing up a hairball, and whatever begins with a Russian V buzzes. HUGO/JUGO is left
+ * out because the ear trips over the right word, SUELO/SUELA because it misses the mistake, and PALO/PALA because half of
+ * America would blush.
+ *
+ * The run begins with the words the ear is surest of. Said right by voices with a Slavic accent, HELADO and VASO are
+ * always taken for right, HOLA only 12 times out of 20: nobody should crash on the first word for nothing.
  */
-export const RUN_WORDS: Readonly<Partial<Record<Course, readonly RunWord[]>>> = {
+export const RUN_WORDS: Readonly<Record<Course, readonly RunWord[]>> = {
   en: [
     runWord('en-think', 'thAsS', 'sink'),
     runWord('en-west', 'wAsV', 'vest'),
@@ -34,5 +44,16 @@ export const RUN_WORDS: Readonly<Partial<Record<Course, readonly RunWord[]>>> = 
     runWord('en-thin', 'thAsT', 'tin'),
     runWord('en-wine', 'wAsV', 'vine'),
     runWord('en-veil', 'vAsW', 'whale'),
+  ],
+  es: [
+    runWord('es-helado', 'hAsX', 'jelado'),
+    runWord('es-vaso', 'bAsV', 'vaso'),
+    runWord('es-puerto', 'oAsA', 'puerta'),
+    runWord('es-hola', 'hAsX', 'jola'),
+    runWord('es-vaca', 'bAsV', 'vaca'),
+    runWord('es-caballo', 'oAsA', 'caballa'),
+    runWord('es-hoya', 'hAsX', 'joya'),
+    runWord('es-volcán', 'bAsV', 'volcan'),
+    runWord('es-rato', 'oAsA', 'rata'),
   ],
 };

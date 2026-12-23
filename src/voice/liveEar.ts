@@ -16,6 +16,8 @@ export const EAR = {
   latestMs: 480,
   /** Silence that ends a word. */
   quietMs: 140,
+  /** The same when its ending is judged: the closure of a T in slow speech lasts 120 ms, and "ra" is not the end of "rato". */
+  wholeQuietMs: 180,
   /** Endings are judged when the word is over, or after this long. */
   longestMs: 1500,
   /** How sure "sure" is. */
@@ -90,9 +92,9 @@ export class LiveEar<T extends Opinion> {
 
   private consider(heard: HeardWord): void {
     if (!this.listening) return; // onVoice may have stopped the listening
-    const age = (heard.mel.frames - heard.span.start) * FRAME_MS;
-    const over = (heard.mel.frames - heard.span.end) * FRAME_MS >= EAR.quietMs;
     const { wholeWord, last, lookedAt } = this.listening;
+    const age = (heard.mel.frames - heard.span.start) * FRAME_MS;
+    const over = (heard.mel.frames - heard.span.end) * FRAME_MS >= (wholeWord ? EAR.wholeQuietMs : EAR.quietMs);
     const due = over || age >= (wholeWord ? EAR.longestMs : EAR.latestMs);
     if (!due && (wholeWord || age < EAR.lookMs || age - lookedAt < EAR.lookEveryMs)) return;
 

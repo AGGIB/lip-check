@@ -63,7 +63,17 @@ describe('LiveEar', () => {
 
   test('waits for the end of the word when the sound to judge is there', () => {
     const verdict = listen([[600, 700]], () => sure, { wholeWord: true }).find((e) => e.what === 'verdict');
-    expect(verdict!.at).toBeGreaterThanOrEqual(1300 + EAR.quietMs);
+    expect(verdict!.at).toBeGreaterThanOrEqual(1300 + EAR.wholeQuietMs);
+    expect(verdict!.at).toBeLessThan(1300 + EAR.wholeQuietMs + 60);
+  });
+
+  test('does not take the closure of a T for the end of the word: "ra-to" said slowly is one word', () => {
+    const heard: number[] = [];
+    const slowly = [[600, 260], [1010, 260]] as const; // 150 ms of silence in between
+    const log = listen(slowly, ({ span }) => (heard.push(span.end - span.start), sure), { wholeWord: true });
+    expect(log.map((e) => e.what)).toEqual(['voice', 'verdict']);
+    expect(log[1]!.at).toBeGreaterThanOrEqual(1270 + EAR.wholeQuietMs);
+    expect(heard.at(-1), 'rows from the first syllable to the last').toBeGreaterThan(60);
   });
 
   test('ignores what was said before it was asked to listen, and listens again when asked again', () => {

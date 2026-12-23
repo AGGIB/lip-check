@@ -10,7 +10,12 @@ export const FIXTURES = {
   face: join(FIXTURE_DIR, 'face.y4m'),
   /** Quiet, a real "white", quiet again: one word per loop. It starts with a true W, whatever word the app asks for. */
   voice: join(FIXTURE_DIR, 'voice.wav'),
+  /** The same room with a real "hola" in it: the H is silent, as it should be, and the word ends in an A. */
+  voiceEs: join(FIXTURE_DIR, 'voice-es.wav'),
 } as const;
 
 /** "white" said by GRID speaker s1 (CC BY 4.0), cut out of a sentence. */
 export const SPOKEN_WORD = join(ROOT, 'tests/e2e/media/white.wav');
+
+/** "hola" said by CaroEspinoza for Lingua Libre (CC0): commons.wikimedia.org/wiki/File:LL-Q1321_(spa)-CaroEspinoza-HOLA.wav */
+export const SPOKEN_WORD_ES = join(ROOT, 'tests/e2e/media/hola.wav');

@@ -1,9 +1,12 @@
 import type { ObstacleId } from '../runWords';
 
-export type Bit = 'star' | 'puff' | 'drop' | 'goo' | 'juice' | 'button' | 'sand' | 'scrap' | 'grape';
+export type Bit = 'star' | 'puff' | 'drop' | 'goo' | 'juice' | 'button' | 'sand' | 'scrap' | 'grape' | 'fur' | 'bee' | 'plank' | 'cream' | 'honey' | 'gem' | 'cheese';
 
 /** What flies off an obstacle when the cat goes through it. */
-export const DEBRIS: Readonly<Record<ObstacleId, Bit>> = { sink: 'drop', vest: 'button', wet: 'drop', sick: 'goo', veal: 'juice', west: 'sand', tin: 'scrap', vine: 'grape', whale: 'drop' };
+export const DEBRIS: Readonly<Record<ObstacleId, Bit>> = {
+  ...{ sink: 'drop', vest: 'button', wet: 'drop', sick: 'goo', veal: 'juice', west: 'sand', tin: 'scrap', vine: 'grape', whale: 'drop' },
+  ...{ jola: 'fur', vaca: 'bee', puerta: 'plank', jelado: 'cream', vaso: 'honey', caballa: 'drop', joya: 'gem', volcan: 'honey', rata: 'cheese' },
+};
 
 interface Burst {
   readonly look: Bit;

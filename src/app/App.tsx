@@ -1,13 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { analytics } from '../analytics/track';
 import { FunnelScreen } from '../screens/FunnelScreen';
-import { IntroScreen } from '../screens/IntroScreen';
 import type { Challenge } from '../share/challenge';
 import { SOUND_SPEC, type Course, type Sound } from '../drills/drills';
 import { useProgress } from '../progress/useProgress';
 import { DAWN_ART, DEMO_ART, HOME_ART } from '../run/art/stageArt';
 import { RunHome } from '../run/home/RunHome';
-import { RUN_WORDS } from '../run/runWords';
 import { artReady } from '../run/useArt';
 import { cameraAlreadyAllowed } from '../tracking/cameraAlreadyAllowed';
 import { cameraFiles } from '../tracking/cameraFiles';
@@ -30,9 +28,9 @@ const RunFlow = inOnePiece(() => loadRunFlow().then((m) => m.RunFlow), <div clas
 const savesTraffic = (): boolean => (navigator as { connection?: { saveData?: boolean } }).connection?.saveData === true;
 
 /** Fetches the camera test, lightest part first, so that it is ready by the time the learner has read the intro. */
-async function warmUp(course: Course): Promise<void> {
+async function warmUp(): Promise<void> {
   try {
-    await (RUN_WORDS[course] ? loadRunFlow() : loadTestFlow());
+    await loadRunFlow();
     if (savesTraffic() || cameraSupport()) return;
     await loadVoiceModel();
     faceWorker.warmUp(await cameraFiles.load());
@@ -46,10 +44,10 @@ async function warmUp(course: Course): Promise<void> {
  * at the same time takes a share from the first picture, so the big downloads come after this.
  */
 async function firstThings(screen: Route['name'], course: Course): Promise<void> {
-  const next = RUN_WORDS[course] && screen !== 'practice' ? RunFlow : TestFlow;
+  const next = screen === 'practice' ? TestFlow : RunFlow;
   if (next === RunFlow && screen !== 'test') {
-    await artReady(HOME_ART);
-    await artReady(DEMO_ART);
+    await artReady(HOME_ART[course]);
+    await artReady(DEMO_ART[course]);
   }
   await next.preload().catch(() => undefined); // the warm-up asks for the code once more, and says what is wrong
   if (next === RunFlow) await artReady(DAWN_ART);
@@ -137,30 +135,20 @@ export function App() {
   useEffect(() => {
     if (route.name === 'funnel') return;
     void cameraAlreadyAllowed(); // the run knows from its first frame whether there will be a question
-    void firstThings(route.name, course).then(() => warmUp(course)); // downloads each part once, however often the learner comes back
+    void firstThings(route.name, course).then(warmUp); // downloads each part once, however often the learner comes back
   }, [route.name, course]);
 
-  const Home = RUN_WORDS[course] ? RunHome : IntroScreen;
   return (
     <main className="device" data-course={course}>
       <ErrorBoundary key={route.name}>
-        {route.name === 'test' && RUN_WORDS[course] ? (
-          <RunFlow course={course} challenge={invited?.course === course ? invited : null} onScores={record} onPractice={practice} onExit={goHome} />
-        ) : route.name === 'test' || route.name === 'practice' ? (
-          <TestFlow
-            key={routeToHash(route)}
-            course={course}
-            practice={route.name === 'practice' ? route.sound : null}
-            challenge={route.name === 'test' && invited?.course === course ? invited : null}
-            progress={progress}
-            onScores={record}
-            onPractice={practice}
-            onExit={goHome}
-          />
+        {route.name === 'test' ? (
+          <RunFlow key={course} course={course} challenge={invited?.course === course ? invited : null} onScores={record} onPractice={practice} onExit={goHome} />
+        ) : route.name === 'practice' ? (
+          <TestFlow key={routeToHash(route)} course={course} practice={route.sound} challenge={null} progress={progress} onScores={record} onPractice={practice} onExit={goHome} />
         ) : route.name === 'funnel' ? (
           <FunnelScreen onBack={goHome} />
         ) : (
-          <Home course={course} progress={progress} challenge={invited} onCourse={learn} onStart={start} onPractice={practice} />
+          <RunHome course={course} progress={progress} challenge={invited} onCourse={learn} onStart={start} onPractice={practice} />
         )}
       </ErrorBoundary>
     </main>

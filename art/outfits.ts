@@ -1,12 +1,14 @@
 import type { ObstacleId } from '../src/run/runWords';
 import { C } from './colors';
+import { OUTFITS_ES } from './outfitsEs';
 import { cloud, dot, drop, fill, leaf, line, oval, type Drawing } from './shape';
 
-/**
- * What stays on the cat after a crash: a picture each, src/run/art/worn.ts says where it goes. The vest has two, one for
- * the running body and one for the sitting one.
- */
-export const OUTFITS: Readonly<Record<Exclude<ObstacleId, 'vest'> | 'vest-run' | 'vest-sit', Drawing>> = {
+/** Clothes have two pictures, one for the running body and one for the sitting one. */
+type Clothes = Extract<ObstacleId, 'vest' | 'vaca'>;
+
+/** What stays on the cat after a crash: src/run/art/worn.ts says where it goes. */
+export const OUTFITS: Readonly<Record<Exclude<ObstacleId, Clothes> | `${Clothes}-${'run' | 'sit'}`, Drawing>> = {
+  ...OUTFITS_ES,
   // A fish that got out with him and will not let go of the cheek.
   sink: {
     box: [-70, 84, 104, 80],

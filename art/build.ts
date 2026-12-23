@@ -12,8 +12,8 @@ const OUT = 'public/run';
 const PIXELS_PER_UNIT = 2;
 /** Above it only the grain grows, which nobody sees at the size of a phone. */
 const QUALITY = 0.8;
-/** The vests are drawn in the units of the cat, which are smaller. */
-const VEST = /^vest-/;
+/** Clothes are drawn in the units of the cat, which are smaller. */
+const CLOTHES = /-(run|sit)$/;
 const PAGES = 4;
 const BOXES = 'src/run/art/boxes.json';
 
@@ -33,7 +33,7 @@ async function things(pages: readonly Page[], only: readonly string[]): Promise<
   const drawings = [['bang', BANG] as const, ...Object.entries(OBSTACLES), ...Object.entries(OUTFITS).map(([name, drawing]) => [`worn-${name}`, drawing] as const)];
   const jobs: readonly Job[] = drawings
     .filter(([name]) => only.length === 0 || only.includes(name))
-    .map(([name, { box, shapes }]) => ({ name, box: [box[0] - 6, box[1] - 6, box[2] + 12, box[3] + 12], shapes, scale: VEST.test(name.slice(5)) ? 1 : PIXELS_PER_UNIT, trim: true, quality: QUALITY }));
+    .map(([name, { box, shapes }]) => ({ name, box: [box[0] - 6, box[1] - 6, box[2] + 12, box[3] + 12], shapes, scale: CLOTHES.test(name) ? 1 : PIXELS_PER_UNIT, trim: true, quality: QUALITY }));
   const painted = await Promise.all(pages.map((page, i) => page.evaluate(airbrush, jobs.filter((_job, at) => at % pages.length === i))));
   painted.flat().forEach(({ name, data, box }) => save(name, data, box.join(' ')));
   if (only.length > 0) return;

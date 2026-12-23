@@ -144,6 +144,23 @@
   animation: cat-tail 0.5s ease-in-out infinite alternate;
 }
 
+/* Unless he has to wait there for the end of a word: then he paddles */
+.scene[data-paddles] .cat__leg-back {
+  animation: cat-kick-back 0.19s ease-in-out infinite alternate;
+}
+
+.scene[data-paddles] .cat__leg-front {
+  animation: cat-kick-front 0.19s ease-in-out infinite alternate;
+}
+
+.scene[data-paddles] .cat__arm-back {
+  animation: cat-stroke-back 0.38s ease-in-out infinite alternate;
+}
+
+.scene[data-paddles] .cat__arm-front {
+  animation: cat-stroke-front 0.38s ease-in-out infinite alternate;
+}
+
 .scene[data-pose='idle'] .cat__trunk {
   transform: rotate(-38deg);
 }
@@ -244,6 +261,15 @@
   transform: translate(269px, 268px) rotate(-3deg);
 }
 
+/* The same for a swollen nose, in shares of its size */
+.scene[data-mood='wide'] .cat__head .cat__trophy--nose {
+  transform: translate(64%, -45%);
+}
+
+.scene[data-mood='hurt'] .cat__head .cat__trophy--nose {
+  transform: translate(41%, -56%);
+}
+
 /* Stars around a dizzy head */
 .cat__stars {
   position: absolute;
@@ -316,6 +342,42 @@
   }
   to {
     transform: rotate(-12deg);
+  }
+}
+
+@keyframes cat-kick-back {
+  from {
+    transform: rotate(16deg);
+  }
+  to {
+    transform: rotate(-20deg);
+  }
+}
+
+@keyframes cat-kick-front {
+  from {
+    transform: rotate(-20deg);
+  }
+  to {
+    transform: rotate(18deg);
+  }
+}
+
+@keyframes cat-stroke-back {
+  from {
+    transform: rotate(-16deg);
+  }
+  to {
+    transform: rotate(10deg);
+  }
+}
+
+@keyframes cat-stroke-front {
+  from {
+    transform: rotate(14deg);
+  }
+  to {
+    transform: rotate(-8deg);
   }
 }
 

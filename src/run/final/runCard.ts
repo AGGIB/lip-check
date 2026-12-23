@@ -7,6 +7,7 @@ import { art } from '../useArt';
 import { arrived, counted, fallen, flown, grown, isLit } from './entrance';
 import { drawParts, rehearse, type Part } from './parts';
 import { drawFlying, drawSitting, flyingFiles, sittingFiles, SITTING_SIZE, type Images } from './pictures';
+import { signPlaces, type Sign } from './signs';
 import { slices } from './slices';
 import { twoLines } from './twoLines';
 
@@ -58,6 +59,8 @@ const SUN = { x: 782, y: 520, r: 168, rays: 30 } as const;
 /** More of them would hide each other. He wears a piece of every one anyway. */
 const SHOWN = 3;
 const SIGN_SIZE = 34;
+/** Words up to this long stand right above their things. A longer one among them, and they make room for each other. */
+const SHORT_SIGN = 5;
 const CAT = { x: 148, scale: 1.12 } as const;
 /** The road to the right of him. */
 const PILE = { x: 610, w: 462 } as const;
@@ -147,31 +150,57 @@ function drawTitle(ctx: Ctx, card: RunCardContent): void {
   lines.forEach((line, i) => ctx.fillText(line, M, 188 + i * size * 1.12));
 }
 
-/** The obstacle with its sign, which stands above it. */
-function obstacleBox({ obstacle }: Crash, x: number, scale: number): Box {
-  const { y, w, h } = placed(obstacle, scale);
-  const half = Math.ceil(Math.max(w / 2, 170)) + 10;
-  const top = Math.floor(FEET + 14 - 200 * scale + y);
-  return [Math.floor(x) - half, top - 110, 2 * half, Math.ceil(h) + 120];
+interface Pile {
+  /** Each in the middle of its place on the road. */
+  readonly things: readonly (Crash & { readonly x: number })[];
+  readonly scale: number;
+  readonly crowded: boolean;
 }
 
-function drawObstacle(ctx: Ctx, images: Images, { obstacle, sign }: Crash, x: number, scale: number): void {
+function pileOf(crashes: readonly Crash[]): Pile {
+  return {
+    things: crashes.map((crash, i) => ({ ...crash, x: PILE.x + ((i + 0.5) * PILE.w) / crashes.length })),
+    scale: [1.4, 1.12, 0.84][crashes.length - 1]!,
+    crowded: crashes.some(({ sign }) => sign.length > SHORT_SIGN),
+  };
+}
+
+/** The obstacle with its sign, which stands above it. */
+function obstacleBox({ things, scale, crowded }: Pile, i: number): Box {
+  const { obstacle, x } = things[i]!;
+  const { y, w, h } = placed(obstacle, scale);
+  const half = Math.ceil(Math.max(w / 2, crowded ? 230 : 170)) + 10;
+  const above = crowded ? 260 : 110;
+  const top = Math.floor(FEET + 14 - 200 * scale + y);
+  return [Math.floor(x) - half, top - above, 2 * half, Math.ceil(h) + above + 10];
+}
+
+/** Every sign right above its thing. Sets the font they are written in. */
+function signsOf(ctx: Ctx, { things, scale }: Pile): readonly Sign[] {
+  font(ctx, 800, SIGN_SIZE * Math.min(1, scale));
+  return things.map(({ obstacle, sign, x }) => ({ x, y: FEET + 14 - 200 * scale + placed(obstacle, scale).y - 34, w: ctx.measureText(sign).width + 40 }));
+}
+
+function drawObstacle(ctx: Ctx, images: Images, pile: Pile, i: number): void {
+  const { scale, crowded } = pile;
+  const { obstacle, sign, x } = pile.things[i]!;
   const { file, y: top, w, h } = placed(obstacle, scale);
   const image = images.get(file);
-  const ground = FEET + 14;
-  if (image) ctx.drawImage(image, x - w / 2, ground - 200 * scale + top, w, h);
-  const y = ground - 200 * scale + top - 34;
-  font(ctx, 800, SIGN_SIZE * Math.min(1, scale));
-  const width = ctx.measureText(sign).width + 40;
+  if (image) ctx.drawImage(image, x - w / 2, FEET + 14 - 200 * scale + top, w, h);
+  const signs = signsOf(ctx, pile);
+  const [own, place] = [signs[i]!, (crowded ? signPlaces(signs, W) : signs)[i]!];
+  // Wherever the sign has gone, its tail points at the thing: from between the round corners.
+  const [aside, reach] = [own.x - place.x, place.w / 2 - 34];
+  const tail = Math.max(-reach, Math.min(reach, aside));
   ctx.save();
-  ctx.translate(x, y);
+  ctx.translate(place.x, place.y);
   ctx.rotate(-0.05);
   ctx.fillStyle = PLUM;
   ctx.beginPath();
-  ctx.roundRect(-width / 2, -46, width, 58, 18);
-  ctx.moveTo(-14, 10);
-  ctx.lineTo(0, 27);
-  ctx.lineTo(14, 10);
+  ctx.roundRect(-place.w / 2, -46, place.w, 58, 18);
+  ctx.moveTo(tail - 14, 10);
+  ctx.lineTo(aside, 27 + own.y - place.y);
+  ctx.lineTo(tail + 14, 10);
   ctx.fill();
   ctx.fillStyle = '#fff';
   ctx.textAlign = 'center';
@@ -216,12 +245,8 @@ function drawPlate(ctx: Ctx, card: RunCardContent): void {
 
 /** After a run with crashes: he sits there in all he has run into, and it lies next to him. */
 function crashParts(images: Images, crashes: readonly Crash[]): readonly Part[] {
-  const shown = crashes.slice(0, SHOWN);
-  const scale = [1.4, 1.12, 0.84][shown.length - 1]!;
-  const pile = shown.map((crash, i): Part => {
-    const x = PILE.x + ((i + 0.5) * PILE.w) / shown.length;
-    return { box: obstacleBox(crash, x, scale), paint: (ctx) => drawObstacle(ctx, images, crash, x, scale), way: (reveal) => [640 * (1 - arrived(reveal, i)), 0] };
-  });
+  const pile = pileOf(crashes.slice(0, SHOWN));
+  const things = pile.things.map((_, i): Part => ({ box: obstacleBox(pile, i), paint: (ctx) => drawObstacle(ctx, images, pile, i), way: (reveal) => [640 * (1 - arrived(reveal, i)), 0] }));
   const [w, h] = [SITTING_SIZE.w * CAT.scale, SITTING_SIZE.h * CAT.scale];
   const top = FEET + 26 - h;
   const shadow: Part = {
@@ -237,7 +262,7 @@ function crashParts(images: Images, crashes: readonly Crash[]): readonly Part[] 
     paint: (ctx) => drawSitting(ctx, images, CAT.x, top, CAT.scale, crashes.map((c) => c.obstacle)),
     way: (reveal) => [0, (top + h) * (fallen(reveal) - 1)],
   };
-  return [...pile, shadow, cat];
+  return [...things, shadow, cat];
 }
 
 /** After a clean run: he flies past the sun, after the sounds he has caught. */

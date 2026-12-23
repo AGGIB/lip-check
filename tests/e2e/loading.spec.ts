@@ -1,4 +1,6 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
+import { COURSES } from '../../src/drills/drills';
+import { RUN_WORDS } from '../../src/run/runWords';
 import { fakeCamera, onlyRealTaps } from './fakeCamera';
 
 /** The face tracking files are about 7 MB: when they are fetched, and what a learner on a slow network sees meanwhile. */
@@ -37,6 +39,19 @@ test('fetches face tracking while the learner is still on the first screen', asy
   await files;
   await expect(page.getByRole('button', PLAY)).toBeVisible();
 });
+
+for (const course of COURSES) {
+  test(`brings the pictures of its own words and no others: ${course}`, async ({ page }) => {
+    const things = COURSES.map((c) => [c, new RegExp(`/run/(worn-)?(${RUN_WORDS[c].map((w) => w.obstacle).join('|')})(-run|-sit)?\\.webp$`)] as const);
+    const brought = new Set<string>();
+    page.on('request', (request) => things.forEach(([c, picture]) => picture.test(request.url()) && brought.add(c)));
+    await page.addInitScript((saved) => localStorage.setItem('lipcheck.course', saved), course);
+    await page.goto('/');
+    await expect(page.getByRole('button', PLAY)).toBeVisible();
+    await page.waitForLoadState('networkidle');
+    expect([...brought]).toEqual([course]);
+  });
+}
 
 // The walls of the page (the CSP in its <meta>) do not reach into a worker loaded from the network, and MediaPipe in
 // there reports how it was used to Google. The worker needs walls of its own: see vercel.json.
@@ -91,10 +106,10 @@ test('shows how much has loaded, then goes on without asking for the files again
   expect([engine.asked(), model.asked()]).toEqual([1, 1]);
 });
 
-test('shows how much has loaded in the Spanish test, too', async ({ page }) => {
+test('shows how much has loaded before a practice, too', async ({ page }) => {
   await page.addInitScript(fakeCamera, {});
   const engine = await hold(page, ENGINE);
-  await page.goto('/#/test/es');
+  await page.goto('/#/practice/B');
   await page.getByRole('button', CAMERA).click();
   const progress = page.getByRole('progressbar', LOADING);
   await expect(progress).toHaveAttribute('aria-valuenow', '46');

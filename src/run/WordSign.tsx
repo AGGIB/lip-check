@@ -26,6 +26,9 @@ function heardWord(drill: Drill, result: TakeResult | null): { readonly word: st
   return result?.status === 'mistake' && result.errorKind && result.errorKind !== 'notEnough' ? misheard(drill, result.errorKind) : null;
 }
 
+/** How big it is written: a long word has to fit on a phone. */
+const sizeOf = (word: string): 'short' | 'long' => (word.length > 5 ? 'long' : 'short');
+
 const delay = (i: number): CSSProperties => ({ '--i': i }) as CSSProperties;
 
 function Letters({ text, marked = 0, from = 0 }: { readonly text: string; readonly marked?: number; readonly from?: number }) {
@@ -50,12 +53,12 @@ function Word({ drill, said, tone, result, leaving = false }: Look & { readonly 
   if (heard && heard.word !== back) setBack(heard.word);
   return (
     <div className="run-word" data-said={said} data-tone={tone} data-leaving={leaving} aria-hidden={leaving}>
-      <p className="run-word__card" lang={drill.course} data-turned={heard !== null} data-size={drill.word.length > 5 ? 'long' : 'short'}>
+      <p className="run-word__card" lang={drill.course} data-turned={heard !== null} data-size={sizeOf(drill.word)}>
         <span className="visually-hidden">{(heard ?? drill).word}</span>
         <span className="run-word__side" aria-hidden="true">
           <Letters text={drill.word} from={before.length} marked={sound.length} />
         </span>
-        <span className="run-word__side run-word__side--back" aria-hidden="true">
+        <span className="run-word__side run-word__side--back" data-size={sizeOf(back)} aria-hidden="true">
           <Letters text={back} />
         </span>
       </p>

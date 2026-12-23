@@ -13,6 +13,9 @@ export interface Caption {
 
 const TIP: Readonly<Record<Sound, StringKey>> = { W: 'run.tip.W', V: 'run.tip.V', TH: 'run.tip.TH', B: 'run.tip.B', H: 'run.tip.H', O: 'run.tip.O' };
 
+/** What a mistake sounds like when it makes no word: that is what stands on the road then. */
+export const NONSENSE: Readonly<Partial<Record<Sound, StringKey>>> = { H: 'run.heard.H', B: 'run.heard.B' };
+
 /** What the cat says right now. One thought at a time: there is a second to read it. */
 export function captionFor({ index, tries, misses, outcome, combo }: RunState, drill: Drill, locale: Locale): Caption {
   const tip = TIP[drill.sound];
@@ -31,5 +34,5 @@ export function captionFor({ index, tries, misses, outcome, combo }: RunState, d
   const meaning = heard.meaning?.[locale];
   return meaning
     ? { key: 'run.heardMeans', vars: { word: heard.word.toUpperCase(), meaning }, tone: 'bad', tip }
-    : { key: 'run.heard', vars: { word: heard.word.toUpperCase() }, tone: 'bad', tip };
+    : { key: NONSENSE[drill.sound] ?? 'run.heard', vars: { word: heard.word.toUpperCase() }, tone: 'bad', tip };
 }

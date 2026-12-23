@@ -44,6 +44,8 @@ export const en: Readonly<Record<StringKey, string>> = {
   'run.late': 'Say it out loud while I run!',
   'run.heard': 'That was {word}',
   'run.heardMeans': 'That was {word}: {meaning}',
+  'run.heard.H': 'That was {word}. Like me with a hairball',
+  'run.heard.B': 'That was {word}. It buzzes!',
   'run.almost': 'So close! I clipped it',
   'run.clean': 'Clean! I am flying!',
   'run.combo': '{n} in a row! I am flying!',

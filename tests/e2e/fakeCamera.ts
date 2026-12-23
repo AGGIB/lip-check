@@ -35,5 +35,8 @@ export const onlyRealTaps = (): void => {
   Object.defineProperty(navigator, 'userActivation', { get: () => ({ hasBeenActive: tapped, isActive: tapped }) });
 };
 
+/** Desktop Chrome has no share sheet for links in a test run: use the clipboard path, as most laptops do. */
+export const noShareSheet = (): void => void Reflect.deleteProperty(Navigator.prototype, 'share');
+
 export const trackStates = (kind: string): string[] =>
   (window as unknown as { tracks: MediaStreamTrack[] }).tracks.filter((track) => track.kind === kind).map((track) => track.readyState);

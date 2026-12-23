@@ -37,6 +37,13 @@ describe('after the leap', () => {
     expect(captionFor(play(heard('mistake', 'thAsF')), think, 'ru')).toMatchObject({ key: 'run.heard', tone: 'bad' });
   });
 
+  test('in Spanish a mistake that makes no word says what it sounds like, as the picture shows it', () => {
+    const [hola, vaca, hoya] = ['es-hola', 'es-vaca', 'es-hoya'].map((id) => drillById(id) as Drill) as [Drill, Drill, Drill];
+    expect(captionFor(play(heard('mistake', 'hAsX')), hola, 'ru')).toEqual({ key: 'run.heard.H', vars: { word: 'JOLA' }, tone: 'bad', tip: 'run.tip.H' });
+    expect(captionFor(play(heard('mistake', 'bAsV')), vaca, 'ru')).toEqual({ key: 'run.heard.B', vars: { word: 'V-V-VACA' }, tone: 'bad', tip: 'run.tip.B' });
+    expect(captionFor(play(heard('mistake', 'hAsX')), hoya, 'ru'), 'a real word says what it means').toMatchObject({ key: 'run.heardMeans', vars: { word: 'JOYA', meaning: 'драгоценность' } });
+  });
+
   test('a crash without a known mistake falls back to the tip', () => {
     expect(says(heard('mistake'))).toEqual({ key: 'run.tip.W', tone: 'bad' });
   });

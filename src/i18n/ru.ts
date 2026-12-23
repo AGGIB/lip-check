@@ -43,6 +43,8 @@ export const ru = {
   'run.late': 'Скажи вслух, пока я бегу!',
   'run.heard': 'Вышло {word}',
   'run.heardMeans': 'Вышло {word}, это {meaning}',
+  'run.heard.H': 'Вышло {word}. Так я кашляю шерстью',
+  'run.heard.B': 'Вышло {word}. Оно жужжит!',
   'run.almost': 'Почти! Лапы задели',
   'run.clean': 'Чисто! Лечу!',
   'run.combo': '{n} подряд! Лечу!',

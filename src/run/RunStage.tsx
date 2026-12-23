@@ -13,6 +13,7 @@ import { useShapeMatch } from '../tracking/useShapeMatch';
 import type { SoundModel } from '../voice/soundModel';
 import { captionFor, type Caption } from './caption';
 import { CaptionBubble } from './CaptionBubble';
+import { readyShape } from './readyShape';
 import { RunHud } from './RunHud';
 import type { OutcomeKind } from './runState';
 import type { RunWord } from './runWords';
@@ -77,8 +78,7 @@ export function RunStage({ words, session, voice, challenge, asking, awake, onRe
   const run = useRun({ words, session, baseline, voice, motion, active: part === 'run' && ready && awake && onScreen });
   const { state } = run;
   const { drill, obstacle, trap } = words[state.index]!;
-  const { target } = drill;
-  const inShape = useShapeMatch(session.tracker, baseline, part === 'run' && state.phase === 'approach' && target !== 'other' ? target : null);
+  const inShape = useShapeMatch(session.tracker, baseline, part === 'run' && state.phase === 'approach' ? readyShape(drill) : null);
 
   useEffect(() => motion?.charge(inShape), [motion, inShape]);
 
@@ -122,6 +122,7 @@ export function RunStage({ words, session, voice, challenge, asking, awake, onRe
       designHeight={DESIGN_HEIGHT}
       obstacle={obstacle}
       sign={misheard(drill, trap).word.toUpperCase()}
+      lang={drill.course}
       sound={wordParts(drill).sound.toUpperCase()}
       outfits={run.outfits}
       light={part === 'dawn' ? 'dawn' : 'day'}
@@ -134,7 +135,7 @@ export function RunStage({ words, session, voice, challenge, asking, awake, onRe
     >
       <RunHud state={part === 'run' ? state : null} challenge={challenge} onExit={onExit} />
       {part === 'run' ? <WordSign index={state.index} drill={drill} said={state.phase === 'air'} tone={tone} result={state.outcome?.result ?? null} /> : null}
-      <CaptionBubble caption={caption()} word={ready && part === 'run' && state.phase === 'approach' ? drill.word : null}>
+      <CaptionBubble caption={caption()} word={ready && part === 'run' && state.phase === 'approach' ? drill.word : null} lang={drill.course}>
         {loading && percent < 100 ? (
           <progress className="says__load" max={100} value={percent} aria-label={t('cal.downloading')} />
         ) : null}

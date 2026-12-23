@@ -70,8 +70,10 @@ test('the page runs no script that is not its own', async ({ page }) => {
   expect(await page.evaluate(() => document.documentElement.style.getPropertyValue('--shell-sheet')), 'a first visit').toBe('');
 });
 
-test('a link into the run opens with the sky before sunrise, not with the home screen', async ({ page }) => {
-  await openWithoutCode(page, '/#/test/en');
-  await expect(page.locator('.home__stage')).toHaveCSS('background-image', SKY_BEFORE_SUNRISE);
-  await expect(page.locator('.home__sheet')).toBeHidden();
-});
+for (const course of ['en', 'es']) {
+  test(`a link into the run opens with the sky before sunrise, not with the home screen: ${course}`, async ({ page }) => {
+    await openWithoutCode(page, `/#/test/${course}`);
+    await expect(page.locator('.home__stage')).toHaveCSS('background-image', SKY_BEFORE_SUNRISE);
+    await expect(page.locator('.home__sheet')).toBeHidden();
+  });
+}

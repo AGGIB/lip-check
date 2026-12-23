@@ -15,7 +15,7 @@ const CARD: RunCardContent = {
 };
 
 /** A canvas that writes down which layers were laid on it, and how much was painted. */
-function fakeCanvas() {
+function fakeCanvas(more: Readonly<Record<string, unknown>> = {}) {
   const log = { painted: 0, laid: 0 };
   const gradient = { addColorStop: () => undefined };
   const own: Record<string, unknown> = {
@@ -24,6 +24,7 @@ function fakeCanvas() {
     createRadialGradient: () => gradient,
     drawImage: () => void (log.laid += 1),
     fillText: () => void (log.painted += 1),
+    ...more,
   };
   const ctx = new Proxy(own, { get: (all, name: string) => all[name] ?? (() => undefined) }) as unknown as CanvasRenderingContext2D;
   return { log, ctx, width: 0, height: 0, getContext: () => ctx, toBlob: (done: (blob: Blob) => void) => done(new Blob(['png'])) };
@@ -109,6 +110,32 @@ describe('the card of a run', () => {
     card.draw(screen.ctx, 1); // no entrance: the screen asks for less motion
     await underWay;
     expect(frame(card, screen, 0.5).painted).toBeGreaterThan(2);
+  });
+});
+
+describe('the signs over what he ran into', () => {
+  /** Where they stand. Every letter is 30 wide. */
+  const signsOf = (...crashes: RunCardContent['crashes']): readonly { readonly x: number; readonly y: number }[] => {
+    let pen = { x: 0, y: 0 };
+    const written = new Map<string, typeof pen>();
+    const { ctx } = fakeCanvas({
+      measureText: (text: string) => ({ width: 30 * text.length }),
+      translate: (x: number, y: number) => void (pen = { x, y }),
+      fillText: (text: string) => void written.set(text, pen),
+    });
+    runCard({ ...CARD, crashes }).draw(ctx, 1);
+    return crashes.map(({ sign }) => written.get(sign)!);
+  };
+
+  it('stay in their places while all the words are short, also at the very edge of the card', () => {
+    const signs = signsOf({ obstacle: 'sink', sign: 'SINK' }, { obstacle: 'vest', sign: 'VEST' }, { obstacle: 'whale', sign: 'WHALE' });
+    expect(signs.map(({ x }) => x)).toEqual([687, 841, 995]);
+  });
+
+  it('make room for each other as soon as there is a long word among them', () => {
+    const [left, middle, right] = signsOf({ obstacle: 'jola', sign: 'JOLA' }, { obstacle: 'vaca', sign: 'V-V-VACA' }, { obstacle: 'puerta', sign: 'PUERTA' });
+    expect(middle!.y).toBeLessThan(Math.min(left!.y, right!.y));
+    expect(right!.x).toBeLessThan(995);
   });
 });
 

@@ -157,7 +157,8 @@
   transition: transform 420ms cubic-bezier(0.3, 1.4, 0.5, 1);
 }
 
-.run-word__card[data-size='long'] {
+.run-word__card[data-size='long'],
+.run-word__side--back[data-size='long'] {
   font-size: calc(46px * var(--k));
 }
 

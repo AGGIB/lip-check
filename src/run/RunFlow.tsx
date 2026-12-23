@@ -59,7 +59,7 @@ const lookOf = ({ state }: Run): Glide => (runScore(state) === null ? 'fade' : '
 /** Camera → dawn → run → report. */
 export function RunFlow({ course, challenge, onScores, onPractice, onExit }: RunFlowProps) {
   const { t } = useI18n();
-  const words = RUN_WORDS[course]!;
+  const words = RUN_WORDS[course];
   const camera = useCamera();
   const session = useLipSession(camera.stream);
   const { status, start, stop } = camera;

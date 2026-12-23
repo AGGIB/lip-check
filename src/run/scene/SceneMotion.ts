@@ -52,6 +52,8 @@ const LANDING: readonly Step[] = [
 ];
 /** He treads the air until the verdict is there. */
 const HOVER: readonly Step[] = Array.from({ length: 8 }, (_, i) => ({ to: [-LEAP_HEIGHT - (i % 2 ? 1 : 8)], ms: 900 }));
+/** From the leap on: he is up, and a word that is judged by its end is not over yet. */
+const PADDLE_MS = 370;
 
 export type Pose = 'run' | 'idle' | 'sleep' | 'air' | 'dizzy';
 
@@ -143,10 +145,11 @@ export class SceneMotion {
     this.later(ms === null ? total - REACH_MS : total + BRAKE_MS, () => this.pose('idle'));
   }
 
-  /** The voice has started: up he goes, and the world holds its breath until the verdict. */
-  leap(): void {
+  /** The voice has started: up he goes, and the world holds its breath until the verdict. `long`: that takes the whole word. */
+  leap(long = false): void {
     this.stopTimers();
     this.pose('air');
+    if (long) this.later(PADDLE_MS, () => this.paddle(true));
     this.mood('wide');
     this.play('squash', [{ to: [1.14, 0.8], ms: 60 }, { to: [0.9, 1.16], ms: 110 }, { to: [1, 1], ms: 170 }]);
     this.play('lift', [{ to: [-LEAP_HEIGHT], ms: 290, ease: UP }, ...HOVER], 45);
@@ -164,6 +167,7 @@ export class SceneMotion {
   /** Plays how it ended. See SETTLE_MS for how long that takes. */
   settle(kind: OutcomeKind, obstacle: ObstacleId): void {
     this.stopTimers();
+    this.paddle(false);
     this.ahead = false;
     if (kind === 'fly') this.fly();
     else if (kind === 'clip') this.clip();
@@ -176,6 +180,16 @@ export class SceneMotion {
     if (this.root.dataset.pose === pose) return;
     swapPose(this.joints, () => {
       this.root.dataset.pose = pose;
+      delete this.root.dataset.paddles;
+    });
+  }
+
+  /** He swims in the air as long as he has to wait there: hanging still, he would look like a picture that got stuck. */
+  private paddle(on: boolean): void {
+    if (on === (this.root.dataset.paddles !== undefined)) return;
+    swapPose(this.joints, () => {
+      if (on) this.root.dataset.paddles = '';
+      else delete this.root.dataset.paddles;
     });
   }
 

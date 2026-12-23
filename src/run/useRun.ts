@@ -10,6 +10,7 @@ import type { LipSession } from '../tracking/useLipSession';
 import { LiveEar, type Opinion } from '../voice/liveEar';
 import type { SoundModel } from '../voice/soundModel';
 import { hush, quietSince } from '../voice/speaker';
+import { airTime, clipSpan } from './airTime';
 import { approachMs, initialRun, runReducer, type Outcome, type RunState } from './runState';
 import type { ObstacleId, RunWord } from './runWords';
 import { SETTLE_MS, type SceneMotion } from './scene/SceneMotion';
@@ -39,11 +40,8 @@ export interface Run {
 }
 
 const KEEP_FRAMES_MS = 3000;
-const CLIP = { beforeMs: 150, afterMs: 1100 } as const;
 /** A word that starts in the very last moment still counts: the ear needs this long to notice a voice. */
 const GRACE_MS = 260;
-/** The microphone went away in the middle of a word: start the word again. */
-const LOST_MS = 1600;
 /** The trophy goes on behind the cloud of the crash. */
 const DRESS_MS = 330;
 /** Stands in for the resting lips when there is no face; no frame is ever compared with it. */
@@ -58,6 +56,7 @@ export function useRun({ words, session, baseline, voice, motion, active }: RunO
   const clips = useRef(new Map<number, TakeAudio>());
   const ear = useRef<LiveEar<Verdict> | null>(null);
   const spokenAt = useRef(0);
+  const judgedAt = useRef(0);
   /** The ending the stage has played already. */
   const staged = useRef<Outcome | null>(null);
   const { meter, tracker } = session;
@@ -85,10 +84,13 @@ export function useRun({ words, session, baseline, voice, motion, active }: RunO
       // Straight to the stage: he is in the air before React has heard of it.
       onVoice: (startedAt) => {
         spokenAt.current = startedAt;
-        now.current.motion?.leap();
+        now.current.motion?.leap(airTime(now.current.word.drill.sound).wholeWord);
         dispatch({ type: 'VOICE' });
       },
-      onVerdict: ({ result }) => dispatch({ type: 'HEARD', result }),
+      onVerdict: ({ result }) => {
+        judgedAt.current = performance.now();
+        dispatch({ type: 'HEARD', result });
+      },
     });
     ear.current = listener;
     const stop = meter.onSound((block, endsAt) => listener.push(block, endsAt));
@@ -111,16 +113,17 @@ export function useRun({ words, session, baseline, voice, motion, active }: RunO
     if (!active || !motion || !meter || !voice) return undefined;
     const timers: number[] = [];
     const later = (ms: number, act: () => void): void => void timers.push(window.setTimeout(act, ms));
+    const air = airTime(now.current.word.drill.sound);
 
     if (phase === 'approach') {
       const ms = approachMs(index, tried, words.length);
       hush();
       const reachedAt = ms === null ? null : ms + GRACE_MS;
       motion.approach(reachedAt);
-      ear.current?.arm(Math.max(performance.now(), quietSince()));
+      ear.current?.arm(Math.max(performance.now(), quietSince()), air.wholeWord);
       if (reachedAt !== null) later(reachedAt, () => dispatch({ type: 'REACHED' }));
     } else if (phase === 'air') {
-      later(LOST_MS, () => dispatch({ type: 'RESUME' }));
+      later(air.lostMs, () => dispatch({ type: 'RESUME' })); // the microphone went away in the middle of the word
     } else if (phase === 'outcome' && outcome) {
       ear.current?.disarm();
       const { kind } = outcome;
@@ -133,7 +136,7 @@ export function useRun({ words, session, baseline, voice, motion, active }: RunO
       if (kind === 'crash') later(DRESS_MS, () => setOutfits((worn) => (worn.includes(now.current.word.obstacle) ? worn : [...worn, now.current.word.obstacle])));
       later(SETTLE_MS[kind], () => {
         const spoken = outcome.result !== null && kind !== 'again'; // not a cough
-        const clip = spoken && !clips.current.has(index) ? meter.recorded(spokenAt.current - CLIP.beforeMs, spokenAt.current + CLIP.afterMs) : null;
+        const clip = spoken && !clips.current.has(index) ? meter.recorded(...clipSpan(now.current.word.drill.sound, spokenAt.current, judgedAt.current)) : null;
         if (clip) clips.current.set(index, clip);
         dispatch({ type: 'SETTLED' });
       });

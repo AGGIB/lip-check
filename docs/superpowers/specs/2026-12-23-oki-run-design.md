@@ -65,3 +65,18 @@ world and the obstacles are painted by code (`art/`) in the same soft manner. Un
 ## Not in this step
 Spanish obstacles, practice as a run, a share video with the learner's voice. The old flow stays for these until the
 example is approved.
+
+## Added on 24 December: the Spanish run
+Approved, so Spanish is the same game: HELADO, VASO, PUERTO, HOLA, VACA, CABALLO, HOYA, VOLCÁN, RATO. The three-word test
+is gone from the app, only practice keeps the old flow.
+- **What stands on the road.** A swallowed O makes real words: a door, a mackerel, a rat. A J in place of the silent H and a
+  Russian V in place of B mostly make none, so the sound itself stands there: a hairball for the cough, wings and bees for
+  the buzz of V-V-VACA. JOYA is a real word, a jewel.
+- **How the words were chosen.** By what the live ear answered to people, to macOS voices and to the voices of the
+  learners' own languages. HUGO, SUELO and VINO failed there. PALO/PALA, PATO/PATA, GATO/GATA and FOCO/FOCA were left out
+  because one word of each pair is an insult or a rude word in some Spanish-speaking country.
+- **The order.** The surest words come first. HOLA, said right with a Slavic accent, is taken for JOLA in 6 cases out of 20,
+  HELADO in none: the first crash has to be deserved.
+- **The O is the last sound**, so the ear waits for the end of the word and 180 ms of silence, the closure of a T being
+  shorter than that. The cat paddles in the air meanwhile.
+- **Each course has pictures of its own.** Nobody downloads those of the course they have not chosen.

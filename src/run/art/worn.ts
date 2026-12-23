@@ -7,6 +7,8 @@ export interface Placed extends Size {
   readonly x: number;
   readonly y: number;
   readonly turn: number;
+  /** Sits on the nose, which every face has somewhere else: cat.css moves it along. */
+  readonly nose?: true;
 }
 
 type PictureName = keyof typeof BOXES;
@@ -29,7 +31,7 @@ export interface Trophy {
   readonly sitting?: Placed;
 }
 
-/** What each obstacle leaves on him. Every place on the cat belongs to one of them, so that all fit at once. */
+/** What each obstacle leaves on him. Within a course every place on the cat belongs to one of them, so that all fit at once. */
 export const TROPHIES: Readonly<Record<ObstacleId, Trophy>> = {
   sink: { head: on('worn-sink', { dx: 4 }) },
   vest: { body: picture('worn-vest-run'), sitting: picture('worn-vest-sit') },
@@ -40,6 +42,16 @@ export const TROPHIES: Readonly<Record<ObstacleId, Trophy>> = {
   tin: { head: on('worn-tin', { k: 1.5, dx: 62, dy: 8 }) },
   vine: { head: on('worn-vine', { dy: 10 }) },
   whale: { head: on('worn-whale', { k: 1.4, dx: 48, dy: 40 }) },
+
+  jola: { head: on('worn-jola') },
+  vaca: { body: picture('worn-vaca-run'), sitting: picture('worn-vaca-sit') },
+  puerta: { head: on('worn-puerta') },
+  jelado: { head: on('worn-jelado') },
+  vaso: { head: { ...on('worn-vaso'), nose: true } },
+  caballa: { head: on('worn-caballa') },
+  joya: { head: on('worn-joya', { dy: 8 }) },
+  volcan: { head: on('worn-volcan') },
+  rata: { head: on('worn-rata') },
 };
 
 /** The pictures a trophy needs. */

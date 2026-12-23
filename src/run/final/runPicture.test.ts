@@ -6,7 +6,7 @@ import { RUN_WORDS, type ObstacleId } from '../runWords';
 import type { Run } from '../useRun';
 import { cardContent, runPicture } from './runPicture';
 
-const WORDS = RUN_WORDS.en!;
+const WORDS = RUN_WORDS.en;
 const inRussian = (key: StringKey, vars?: Readonly<Record<string, string | number>>): string => format(STRINGS.ru[key], vars);
 const inEnglish = (key: StringKey, vars?: Readonly<Record<string, string | number>>): string => format(STRINGS.en[key], vars);
 
